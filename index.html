@@ -110,6 +110,9 @@
   .res.part{background:#fde7d3;color:var(--warn)}
   .res.ot{background:#dbe7fb;color:#1d4ed8}
   .res.bad{background:#fde2e1;color:var(--bad)}
+  .ded{background:#fde2e1;color:var(--bad);border-radius:8px;padding:3px 8px;font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer}
+  .ded.add{background:#f3f5f9;color:var(--muted);font-weight:600}
+  .att .nm small.dedr,small.dedr{display:block;color:var(--bad);font-size:12px;margin-top:2px}
   .calc{background:#f3f5f9;border-radius:9px;padding:10px;text-align:center;font-weight:700;margin-bottom:12px}
   .lockbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;padding:9px 12px;border-radius:9px;background:#f3f5f9}
   .lockbar.locked{background:#fde2e1;color:var(--bad);font-weight:600}
@@ -678,6 +681,8 @@ async function deletePerson(colName,dayCol,field,id,name){
       }
       const upd={};
       if(changed) upd[field]=nm;
+      const dd=(d.data()||{}).ded;
+      if(dd && id in dd){ const m2={...dd}; delete m2[id]; upd.ded=m2; }
       if(Object.keys(upd).length) ops.push(["upd",dref(dayCol,d.id),upd]);
     });
     ops.push(["del",dref(colName,id)]);
@@ -943,7 +948,7 @@ function renderAttend(){
 
   const E=dayData.entries||{};
   // العمال الفعّالين + أي متوقف عنده دوام بهذا اليوم
-  const list=workers.filter(w=>w.active!==false || present(E[w.id]));
+  const list=workers.filter(w=>w.active!==false || present(E[w.id]) || dedOf(dayData,w.id));
   let nP=0,nDay=0,hrs=0,ot=0;
   list.forEach(w=>{ const e=E[w.id]; if(!present(e)) return; nP++; const c=calc(e); if(c.err) return; nDay+=c.day; hrs+=c.hrs; ot+=c.ot; });
   $("dStats").innerHTML=
@@ -971,12 +976,15 @@ function renderAttend(){
         const c2=calc(e);
         res=`<span class="res ${r.cls}" data-edit="${w.id}">${r.t}</span>`+(!c2.err&&c2.ot>0?`<span class="res ot" data-edit="${w.id}">أوفر ${fmtH(c2.ot)}</span>`:"");
       }
+      const dw=dedOf(dayData,w.id);
+      if(dw) sub+=`<small class="dedr">➖ خصم ${fmtD(dw.a)}${dw.r?" · "+esc(dw.r):""}</small>`;
       html+=`<div class="att ${on?"on":""} ${ed?"":"ro"}"><div class="chk" data-tog="${w.id}">${on?"✓":""}</div>
-        <div class="nm" data-edit="${w.id}">${esc(w.name)}${w.active===false?' <span class="tag">متوقف</span>':""}${sub}</div>${res}</div>`;
+        <div class="nm" data-edit="${w.id}">${esc(w.name)}${w.active===false?' <span class="tag">متوقف</span>':""}${sub}</div>${res}<span class="ded ${dw?"":"add"}" data-ded="${w.id}">${dw?"➖ "+fmtD(dw.a):"➖ خصم"}</span></div>`;
     });
     html+=`</div></div>`;
   });
   $("attList").innerHTML=html;
+  $("attList").querySelectorAll("[data-ded]").forEach(el=>el.onclick=()=>openDed("days",el.dataset.ded));
   if(!ed) return;
   $("attList").querySelectorAll("[data-tog]").forEach(el=>el.onclick=()=>{
     const id=el.dataset.tog, e=E[id];
@@ -1098,7 +1106,7 @@ function renderContr(){
   $("cLockBar").querySelector("[data-lk]").onclick=e=>{ const a=e.target.dataset.lk; if(a==="lock") lockDay(); else if(a==="unlock") unlockDay(); else { setOverride(curDate,0); renderAttend(); renderContr(); } };
 
   const R=cdayData.rows||{};
-  const list=contractors.filter(c=>c.active!==false || rowsOf(cdayData,c.id).length)
+  const list=contractors.filter(c=>c.active!==false || rowsOf(cdayData,c.id).length || dedOf(cdayData,c.id))
     .sort((a,b)=>(a.name||"").localeCompare(b.name||"","ar"));
   const presentN=list.filter(c=>rowsOf(cdayData,c.id).length).length;
   const totalW=Object.values(R).filter(r=>r&&r.cid).reduce((s,r)=>s+(+r.n||0),0);
@@ -1109,11 +1117,46 @@ function renderContr(){
     const rows=rowsOf(cdayData,c.id), on=rows.length>0, n=rows.reduce((s,r)=>s+(+r.n||0),0);
     return `<div class="cc ${on?"on":""}"><div class="cc-h"><span class="dot"></span><span class="nm">${esc(c.name)}${c.active===false?' <span class="tag">متوقف</span>':""}</span>
       ${on?`<span class="muted">${n} عامل</span>`:`<span class="muted">غائب</span>`}
+      ${dedOf(cdayData,c.id)?"":`<span class="ded add" data-cded="${c.id}">➖ خصم</span>`}
       ${ed?`<button class="btn ok sm" data-add="${c.id}">+ ${on?"مكان":"حاضر"}</button>`:""}</div>`+
-      rows.map(r=>`<div class="crow" data-row="${r.id}"><span class="loc">${esc(locText(r))}<small>${fmtT(r.in)} – ${fmtT(r.out)}${hrsOf(r)!=null?` · ${fmtH(hrsOf(r))} ساعة`:""}</small></span><span class="cnt">${+r.n||0} عامل</span></div>`).join("")+`</div>`;
+      rows.map(r=>`<div class="crow" data-row="${r.id}"><span class="loc">${esc(locText(r))}<small>${fmtT(r.in)} – ${fmtT(r.out)}${hrsOf(r)!=null?` · ${fmtH(hrsOf(r))} ساعة`:""}</small></span><span class="cnt">${+r.n||0} عامل</span></div>`).join("")+
+      (()=>{ const dc=dedOf(cdayData,c.id); return dc?`<div class="crow" data-cded="${c.id}"><span class="loc" style="color:var(--bad)">➖ خصم<small>${esc(dc.r||"بدون سبب")}</small></span><span class="ded">${fmtD(dc.a)}</span></div>`:""; })()+`</div>`;
   }).join("");
   $("cList").querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>openCRow(b.dataset.add,null));
+  $("cList").querySelectorAll("[data-cded]").forEach(el=>el.onclick=()=>openDed("cdays",el.dataset.cded));
   $("cList").querySelectorAll("[data-row]").forEach(el=>el.onclick=()=>{ if(!canEdit()){ toast("اليوم مقفول"); return; } const r=R[el.dataset.row]; openCRow(r.cid,{id:el.dataset.row,...r}); });
+}
+
+/* ---------- الخصم على العامل أو المقاول ----------
+   خصم واحد لكل شخص بكل يوم، حتى لو كان غايب: {a: المبلغ بالدينار, r: السبب}.
+   ينحفظ ويا اليوم: days.ded[workerId] و cdays.ded[contractorId]. اليوم المقفول بس الإدارة (بكلمة السر). */
+function dedOf(data,id){ const x=data&&data.ded&&data.ded[id]; return (x&&+x.a>0)?{a:+x.a,r:x.r||""}:null; }
+function fmtD(n){ return Math.round(+n||0).toLocaleString("en-US")+" د"; }
+function fmtDL(n){ return Math.round(+n||0).toLocaleString("en-US")+" دينار"; }
+function dedCell(x){ return x?`${fmtDL(x.a)}${x.r?`<br><small>${esc(x.r)}</small>`:""}`:""; }
+async function openDed(colName,id){
+  if(!canEdit()){ await unlockDay(); if(!canEdit()) return; }
+  const isW=colName==="days", data=isW?dayData:cdayData, cur=dedOf(data,id);
+  const nm=isW?(workers.find(w=>w.id===id)?.name||"—"):cName(id);
+  const m=openModal(`<h3>➖ خصم على ${esc(nm)}</h3><p class="muted" style="margin-top:0">${fmtDate(curDate)}</p>
+    <div class="field"><label>مبلغ الخصم (دينار)</label><input type="text" inputmode="numeric" id="dA" value="${cur?cur.a:""}" placeholder="مثلاً 25000"></div>
+    <div class="field"><label>سبب الخصم</label><input type="text" id="dR" value="${esc(cur?cur.r:"")}" placeholder="مثلاً تأخير، غياب بدون إذن"></div>
+    <div class="err" id="dErr"></div>
+    <div class="actions"><button class="btn ok" id="dSave">حفظ</button><button class="btn sec" id="dCancel">إلغاء</button></div>
+    ${cur?`<div class="actions" style="margin-top:10px"><button class="btn bad" id="dDel">مسح الخصم</button></div>`:""}`);
+  const a=m.querySelector("#dA"); setTimeout(()=>a.focus(),50);
+  const put=val=>{
+    if(!canEdit()){ toast("اليوم مقفول"); closeModal(); return; }
+    (data.ded ||= {})[id]=val; isW?renderAttend():renderContr();
+    setDoc(dref(colName,curDate),{ded:{[id]:val},date:curDate},{merge:true}); closeModal();
+  };
+  m.querySelector("#dCancel").onclick=closeModal;
+  m.querySelector("#dSave").onclick=()=>{
+    const n=Math.round(parseFloat(String(a.value).replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[٬,\s]/g,"")));
+    if(!(n>0)){ m.querySelector("#dErr").textContent="اكتب مبلغ الخصم"; return; }
+    put({a:n,r:norm(m.querySelector("#dR").value)}); toast("انحفظ الخصم");
+  };
+  const del=m.querySelector("#dDel"); if(del) del.onclick=()=>{ if(confirm("مسح الخصم؟")){ put(null); toast("انمسح الخصم"); } };
 }
 
 /* ---------- الوجبات انشالت (صارت ببرنامج طلبية المطعم) ----------
@@ -1433,39 +1476,40 @@ function allRows(data){ return Object.entries((data&&data.rows)||{}).filter(([k,
 function sortRows(rows){ return rows.sort((a,b)=>(cName(a.cid)).localeCompare(cName(b.cid),"ar")||String(a.b).localeCompare(String(b.b))||String(a.floor).localeCompare(String(b.floor),"ar",{numeric:true})||String(a.flat).localeCompare(String(b.flat),"ar",{numeric:true})); }
 function repCDaily(d){
   const day=rDays[d]||{}, rows=allRows(day);
-  const ids=[...new Set(rows.map(r=>r.cid))].sort((a,b)=>cName(a).localeCompare(cName(b),"ar"));
+  const ids=[...new Set([...rows.map(r=>r.cid), ...Object.keys(day.ded||{}).filter(c=>dedOf(day,c))])].sort((a,b)=>cName(a).localeCompare(cName(b),"ar"));
   const dn=DAYS[new Date(d+"T12:00:00").getDay()];
   let h=`<div class="rep">${HEADF()}<div class="sub">كشف المقاولين اليومي — ${dn} ${fmtDate(d)}</div>
-    <table><tr><th>#</th><th>المقاول</th><th>البناية</th><th>الطابق</th><th>الشقة</th><th>عدد العمال</th><th>دخول</th><th>خروج</th><th>ساعات</th><th>التوقيع</th></tr>`;
-  let tot=0, nPres=0;
+    <table><tr><th>#</th><th>المقاول</th><th>البناية</th><th>الطابق</th><th>الشقة</th><th>عدد العمال</th><th>دخول</th><th>خروج</th><th>ساعات</th><th>الخصم</th><th>التوقيع</th></tr>`;
+  let tot=0, nPres=0, tDed=0;
   ids.forEach((cid,i)=>{
-    const rs=sortRows(rows.filter(r=>r.cid===cid));
+    const rs=sortRows(rows.filter(r=>r.cid===cid)), x=dedOf(day,cid); if(x) tDed+=x.a;
     if(rs.length) nPres++;
-    const span=Math.max(1,rs.length), head=`<td rowspan="${span}">${i+1}</td><td class="n" rowspan="${span}">${esc(cName(cid))}</td>`, tail=`<td class="sig" rowspan="${span}"></td>`;
+    const span=Math.max(1,rs.length), head=`<td rowspan="${span}">${i+1}</td><td class="n" rowspan="${span}">${esc(cName(cid))}</td>`, tail=`<td rowspan="${span}">${dedCell(x)}</td><td class="sig" rowspan="${span}"></td>`;
     if(!rs.length){ h+=`<tr>${head}<td class="abs" colspan="7">غائب</td>${tail}</tr>`; return; }
     rs.forEach((r,j)=>{ tot+=(+r.n||0);
       h+=`<tr>${j===0?head:""}<td>${esc(bName(r.b))}</td><td>${esc(r.floor||"")}</td><td>${esc(r.flat||"")}</td><td>${+r.n||0}</td><td>${fmtT(r.in)}</td><td>${fmtT(r.out)}</td><td>${hrsOf(r)!=null?fmtH(hrsOf(r)):""}</td>${j===0?tail:""}</tr>`; });
   });
-  if(!ids.length) h+=`<tr><td colspan="10" class="abs">لا يوجد مقاولين بهذا اليوم</td></tr>`;
-  h+=`<tr class="tot"><td colspan="10">المقاولين الحاضرين ${nPres} · مجموع العمال ${tot}</td></tr></table>`;
+  if(!ids.length) h+=`<tr><td colspan="11" class="abs">لا يوجد مقاولين بهذا اليوم</td></tr>`;
+  h+=`<tr class="tot"><td colspan="11">المقاولين الحاضرين ${nPres} · مجموع العمال ${tot}${tDed?` · مجموع الخصم ${fmtDL(tDed)}`:""}</td></tr></table>`;
   h+=`<table style="margin-top:8px"><tr><th>البناية</th><th>عدد المقاولين</th><th>مجموع العمال</th></tr>`;
   buildings.forEach(b=>{ const l=rows.filter(r=>r.b===b.id); h+=`<tr><td>${esc(b.name)}</td><td>${new Set(l.map(r=>r.cid)).size}</td><td>${l.reduce((s,r)=>s+(+r.n||0),0)}</td></tr>`; });
   return h+`</table><div class="sign"><div>توقيع المشرف</div><div>توقيع الإدارة</div></div></div>`;
 }
 function repCSummary(ym){
   const days=monthDays(ym), stat={};
-  const S0=id=>(stat[id] ||= {days:new Set(),w:0,b:{}});
+  const S0=id=>(stat[id] ||= {days:new Set(),w:0,b:{},ded:0});
   days.forEach(d=>{
     allRows(rDays[d]).forEach(r=>{ const S=S0(r.cid); S.days.add(d); S.w+=(+r.n||0); S.b[r.b]=(S.b[r.b]||0)+(+r.n||0); });
+    Object.keys((rDays[d]&&rDays[d].ded)||{}).forEach(cid=>{ const x=dedOf(rDays[d],cid); if(x) S0(cid).ded+=x.a; });
   });
   const ids=Object.keys(stat).sort((a,b)=>cName(a).localeCompare(cName(b),"ar"));
   let h=`<div class="rep">${HEADF()}<div class="sub">ملخص المقاولين — ${monthName(ym)}</div>
-    <table><tr><th>#</th><th>المقاول</th><th>أيام الحضور</th>${buildings.map(b=>`<th>عمال ${esc(b.name)}</th>`).join("")}<th>مجموع العمال</th><th>التوقيع</th></tr>`;
-  let T={d:0,w:0,b:{}};
-  ids.forEach((id,i)=>{ const S=stat[id]; T.d+=S.days.size; T.w+=S.w; buildings.forEach(b=>T.b[b.id]=(T.b[b.id]||0)+(S.b[b.id]||0));
-    h+=`<tr class="click" data-c="${id}"><td>${i+1}</td><td class="n">${esc(cName(id))}</td><td>${S.days.size}</td>${buildings.map(b=>`<td>${S.b[b.id]||0}</td>`).join("")}<td>${S.w}</td><td class="sig"></td></tr>`; });
-  if(!ids.length) h+=`<tr><td colspan="${5+buildings.length}" class="abs">لا يوجد دوام مقاولين بهذه الفترة</td></tr>`;
-  h+=`<tr class="tot"><td colspan="2">المجموع</td><td>${T.d}</td>${buildings.map(b=>`<td>${T.b[b.id]||0}</td>`).join("")}<td>${T.w}</td><td></td></tr></table>
+    <table><tr><th>#</th><th>المقاول</th><th>أيام الحضور</th>${buildings.map(b=>`<th>عمال ${esc(b.name)}</th>`).join("")}<th>مجموع العمال</th><th>مجموع الخصم</th><th>التوقيع</th></tr>`;
+  let T={d:0,w:0,b:{},ded:0};
+  ids.forEach((id,i)=>{ const S=stat[id]; T.d+=S.days.size; T.w+=S.w; T.ded+=S.ded; buildings.forEach(b=>T.b[b.id]=(T.b[b.id]||0)+(S.b[b.id]||0));
+    h+=`<tr class="click" data-c="${id}"><td>${i+1}</td><td class="n">${esc(cName(id))}</td><td>${S.days.size}</td>${buildings.map(b=>`<td>${S.b[b.id]||0}</td>`).join("")}<td>${S.w}</td><td>${S.ded?fmtDL(S.ded):""}</td><td class="sig"></td></tr>`; });
+  if(!ids.length) h+=`<tr><td colspan="${6+buildings.length}" class="abs">لا يوجد دوام مقاولين بهذه الفترة</td></tr>`;
+  h+=`<tr class="tot"><td colspan="2">المجموع</td><td>${T.d}</td>${buildings.map(b=>`<td>${T.b[b.id]||0}</td>`).join("")}<td>${T.w}</td><td>${T.ded?fmtDL(T.ded):""}</td><td></td></tr></table>
     <p class="muted" style="margin-top:6px">"مجموع العمال" = مجموع عدد العمال بكل الأيام (عامل × يوم). اضغط على أي مقاول حتى تشوف كشفه.</p>
     <div class="sign"><div>توقيع المشرف</div><div>توقيع الإدارة</div></div></div>`;
   return h;
@@ -1473,41 +1517,43 @@ function repCSummary(ym){
 function repCContr(ym,cid){
   const c=contractors.find(x=>x.id===cid); if(!c) return `<div class="empty">اختر مقاول</div>`;
   let h=`<div class="rep">${HEADF()}<div class="sub">كشف المقاول: <b>${esc(c.name)}</b> — ${monthName(ym)}</div>
-    <table><tr><th>التاريخ</th><th>اليوم</th><th>البناية</th><th>الطابق</th><th>الشقة</th><th>عدد العمال</th><th>دخول</th><th>خروج</th><th>ساعات</th></tr>`;
-  let nd=0, tw=0;
+    <table><tr><th>التاريخ</th><th>اليوم</th><th>البناية</th><th>الطابق</th><th>الشقة</th><th>عدد العمال</th><th>دخول</th><th>خروج</th><th>ساعات</th><th>الخصم</th></tr>`;
+  let nd=0, tw=0, td=0, any=false;
   monthDays(ym).forEach(d=>{
-    const rows=sortRows(rowsOf(rDays[d],cid));
-    if(!rows.length) return;
-    nd++;
+    const rows=sortRows(rowsOf(rDays[d],cid)), x=dedOf(rDays[d],cid);
+    if(!rows.length && !x) return;
+    any=true; if(rows.length) nd++; if(x) td+=x.a;
     const dn=DAYS[new Date(d+"T12:00:00").getDay()], span=Math.max(1,rows.length);
-    const head=`<td rowspan="${span}">${fmtDate(d)}</td><td rowspan="${span}">${dn}</td>`;
+    const head=`<td rowspan="${span}">${fmtDate(d)}</td><td rowspan="${span}">${dn}</td>`, tail=`<td rowspan="${span}">${dedCell(x)}</td>`;
+    if(!rows.length){ h+=`<tr>${head}<td class="abs" colspan="7">غائب</td>${tail}</tr>`; return; }
     rows.forEach((r,j)=>{ tw+=(+r.n||0);
-      h+=`<tr>${j===0?head:""}<td>${esc(bName(r.b))}</td><td>${esc(r.floor||"")}</td><td>${esc(r.flat||"")}</td><td>${+r.n||0}</td><td>${fmtT(r.in)}</td><td>${fmtT(r.out)}</td><td>${hrsOf(r)!=null?fmtH(hrsOf(r)):""}</td></tr>`; });
+      h+=`<tr>${j===0?head:""}<td>${esc(bName(r.b))}</td><td>${esc(r.floor||"")}</td><td>${esc(r.flat||"")}</td><td>${+r.n||0}</td><td>${fmtT(r.in)}</td><td>${fmtT(r.out)}</td><td>${hrsOf(r)!=null?fmtH(hrsOf(r)):""}</td>${j===0?tail:""}</tr>`; });
   });
-  if(!nd) h+=`<tr><td colspan="9" class="abs">لا يوجد دوام بهذه الفترة</td></tr>`;
-  h+=`<tr class="tot"><td colspan="9">أيام الحضور ${nd} · مجموع العمال ${tw}</td></tr></table>
+  if(!any) h+=`<tr><td colspan="10" class="abs">لا يوجد دوام بهذه الفترة</td></tr>`;
+  h+=`<tr class="tot"><td colspan="10">أيام الحضور ${nd} · مجموع العمال ${tw} · مجموع الخصم ${fmtDL(td)}</td></tr></table>
     <div class="sign"><div>توقيع المقاول</div><div>توقيع المشرف</div></div></div>`;
   return h;
 }
 
 function repDaily(d){
   const day=rDays[d]||{}, E=day.entries||{};
-  const ws=workers.filter(w=>present(E[w.id])); // الغائب ما يطلع بالكشف
+  const ws=workers.filter(w=>present(E[w.id])||dedOf(day,w.id)); // الغائب ما يطلع بالكشف إلا إذا عليه خصم
   const dn=DAYS[new Date(d+"T12:00:00").getDay()];
   let h=`<div class="rep">${HEADF()}<div class="sub">الكشف اليومي — ${dn} ${fmtDate(d)}${day.locked?" — 🔒 مقفول":""}</div>
-    <table><tr><th>#</th><th>الاسم</th><th>دخول</th><th>خروج</th><th>ساعات</th><th>النتيجة</th><th>أوفر تايم</th><th>البناية</th><th>التوقيع</th></tr>`;
-  let i=0;
+    <table><tr><th>#</th><th>الاسم</th><th>دخول</th><th>خروج</th><th>ساعات</th><th>النتيجة</th><th>أوفر تايم</th><th>البناية</th><th>الخصم</th><th>التوقيع</th></tr>`;
+  let i=0, tDed=0;
   groupByTrade(ws).forEach(g=>{
-    h+=`<tr class="grp"><td colspan="9">${esc(g.name)} (${g.ws.length})</td></tr>`;
+    h+=`<tr class="grp"><td colspan="10">${esc(g.name)} (${g.ws.length})</td></tr>`;
     g.ws.forEach(w=>{
-      const e=E[w.id]; i++;
+      const e=E[w.id], x=dedOf(day,w.id); i++; if(x) tDed+=x.a;
+      if(!present(e)){ h+=`<tr><td>${i}</td><td class="n">${esc(w.name)}</td><td class="abs" colspan="6">غائب</td><td>${dedCell(x)}</td><td class="sig"></td></tr>`; return; }
       const c=calc(e);
-      h+=`<tr><td>${i}</td><td class="n">${esc(w.name)}</td><td>${fmtT(e.in)}</td><td>${fmtT(e.out)}</td><td>${c.err?"":fmtH(c.total)}</td><td>${repRes(c)}</td><td>${otCell(c)}</td><td>${esc(bName(e.b))}</td><td class="sig"></td></tr>`;
+      h+=`<tr><td>${i}</td><td class="n">${esc(w.name)}</td><td>${fmtT(e.in)}</td><td>${fmtT(e.out)}</td><td>${c.err?"":fmtH(c.total)}</td><td>${repRes(c)}</td><td>${otCell(c)}</td><td>${esc(bName(e.b))}</td><td>${dedCell(x)}</td><td class="sig"></td></tr>`;
     });
   });
-  if(!ws.length) h+=`<tr><td colspan="9" class="abs">لا يوجد دوام بهذا اليوم</td></tr>`;
+  if(!ws.length) h+=`<tr><td colspan="10" class="abs">لا يوجد دوام بهذا اليوم</td></tr>`;
   const S=sumEntries(ws.map(w=>E[w.id]));
-  h+=`<tr class="tot"><td colspan="9">عدد الحاضرين ${S.pres} · أيام كاملة ${S.days} · عدد الساعات ${fmtH(S.hrs)} · أوفر تايم ${fmtH(S.ot)}</td></tr></table>`;
+  h+=`<tr class="tot"><td colspan="10">عدد الحاضرين ${S.pres} · أيام كاملة ${S.days} · عدد الساعات ${fmtH(S.hrs)} · أوفر تايم ${fmtH(S.ot)}${tDed?` · مجموع الخصم ${fmtDL(tDed)}`:""}</td></tr></table>`;
   // حسب البناية لهذا اليوم
   h+=`<table style="margin-top:8px"><tr><th>البناية</th><th>عدد العمال</th><th>أيام كاملة</th><th>عدد الساعات</th><th>أوفر تايم</th></tr>`;
   buildings.forEach(b=>{ const l=ws.map(w=>E[w.id]).filter(e=>present(e)&&e.b===b.id); const s2=sumEntries(l);
@@ -1516,21 +1562,22 @@ function repDaily(d){
   return h;
 }
 
-function monthEntries(ym,wid){ return monthDays(ym).map(d=>({d,e:(rDays[d]?.entries||{})[wid]})); }
+function monthEntries(ym,wid){ return monthDays(ym).map(d=>({d,e:(rDays[d]?.entries||{})[wid],x:dedOf(rDays[d],wid)})); }
+function dedSum(list){ return list.reduce((s,y)=>s+(y.x?y.x.a:0),0); }
 
 function repMonthly(ym){
-  const ws=workers.filter(w=>monthEntries(ym,w.id).some(x=>present(x.e))); // اللي ما داوم بالفترة ما يطلع
+  const ws=workers.filter(w=>monthEntries(ym,w.id).some(x=>present(x.e)||x.x)); // اللي ما داوم بالفترة وما عليه خصم ما يطلع
   let h=`<div class="rep">${HEADF()}<div class="sub">ملخص العمال — ${monthName(ym)}</div>
-    <table><tr><th>#</th><th>الاسم</th><th>أيام الحضور</th><th>أيام كاملة</th><th>عدد الساعات</th><th>أوفر تايم</th><th>التوقيع</th></tr>`;
-  let i=0, T={pres:0,days:0,hrs:0,ot:0};
+    <table><tr><th>#</th><th>الاسم</th><th>أيام الحضور</th><th>أيام كاملة</th><th>عدد الساعات</th><th>أوفر تايم</th><th>مجموع الخصم</th><th>التوقيع</th></tr>`;
+  let i=0, T={pres:0,days:0,hrs:0,ot:0,ded:0};
   groupByTrade(ws).forEach(g=>{
-    h+=`<tr class="grp"><td colspan="7">${esc(g.name)}</td></tr>`;
-    g.ws.forEach(w=>{ i++; const S=sumEntries(monthEntries(ym,w.id).map(x=>x.e));
-      T.pres+=S.pres; T.days+=S.days; T.hrs+=S.hrs; T.ot+=S.ot;
-      h+=`<tr class="click" data-w="${w.id}"><td>${i}</td><td class="n">${esc(w.name)}</td><td>${S.pres}</td><td>${S.days}</td><td>${fmtH(S.hrs)}</td><td>${fmtH(S.ot)}</td><td class="sig"></td></tr>`; });
+    h+=`<tr class="grp"><td colspan="8">${esc(g.name)}</td></tr>`;
+    g.ws.forEach(w=>{ i++; const me=monthEntries(ym,w.id), S=sumEntries(me.map(x=>x.e)), dd=dedSum(me);
+      T.pres+=S.pres; T.days+=S.days; T.hrs+=S.hrs; T.ot+=S.ot; T.ded+=dd;
+      h+=`<tr class="click" data-w="${w.id}"><td>${i}</td><td class="n">${esc(w.name)}</td><td>${S.pres}</td><td>${S.days}</td><td>${fmtH(S.hrs)}</td><td>${fmtH(S.ot)}</td><td>${dd?fmtDL(dd):""}</td><td class="sig"></td></tr>`; });
   });
-  if(!ws.length) h+=`<tr><td colspan="7" class="abs">لا يوجد دوام بهذه الفترة</td></tr>`;
-  h+=`<tr class="tot"><td colspan="2">المجموع</td><td>${T.pres}</td><td>${T.days}</td><td>${fmtH(T.hrs)}</td><td>${fmtH(T.ot)}</td><td></td></tr></table>
+  if(!ws.length) h+=`<tr><td colspan="8" class="abs">لا يوجد دوام بهذه الفترة</td></tr>`;
+  h+=`<tr class="tot"><td colspan="2">المجموع</td><td>${T.pres}</td><td>${T.days}</td><td>${fmtH(T.hrs)}</td><td>${fmtH(T.ot)}</td><td>${T.ded?fmtDL(T.ded):""}</td><td></td></tr></table>
     <p class="muted" style="margin-top:6px">اضغط على أي عامل حتى تشوف كشفه يوم بيوم.</p>
     <div class="sign"><div>توقيع المشرف</div><div>توقيع الإدارة</div></div></div>`;
   return h;
@@ -1540,16 +1587,16 @@ function repWorker(ym,wid){
   const w=workers.find(x=>x.id===wid); if(!w) return `<div class="empty">اختر عامل</div>`;
   const rows=monthEntries(ym,wid);
   let h=`<div class="rep">${HEADF()}<div class="sub">كشف العامل: <b>${esc(w.name)}</b> — ${esc(tradeName(w.tradeId))} — ${monthName(ym)}</div>
-    <table><tr><th>التاريخ</th><th>اليوم</th><th>دخول</th><th>خروج</th><th>ساعات</th><th>النتيجة</th><th>أوفر تايم</th><th>البناية</th></tr>`;
-  rows.forEach(({d,e})=>{
+    <table><tr><th>التاريخ</th><th>اليوم</th><th>دخول</th><th>خروج</th><th>ساعات</th><th>النتيجة</th><th>أوفر تايم</th><th>البناية</th><th>الخصم</th></tr>`;
+  rows.forEach(({d,e,x})=>{
     const dn=DAYS[new Date(d+"T12:00:00").getDay()];
-    if(!present(e)) return; // الأيام بدون دوام ما تنكتب
+    if(!present(e)){ if(x) h+=`<tr><td>${fmtDate(d)}</td><td>${dn}</td><td class="abs" colspan="6">غائب</td><td>${dedCell(x)}</td></tr>`; return; } // الأيام بدون دوام وبدون خصم ما تنكتب
     const c=calc(e);
-    h+=`<tr><td>${fmtDate(d)}</td><td>${dn}</td><td>${fmtT(e.in)}</td><td>${fmtT(e.out)}</td><td>${c.err?"":fmtH(c.total)}</td><td>${repRes(c)}</td><td>${otCell(c)}</td><td>${esc(bName(e.b))}</td></tr>`;
+    h+=`<tr><td>${fmtDate(d)}</td><td>${dn}</td><td>${fmtT(e.in)}</td><td>${fmtT(e.out)}</td><td>${c.err?"":fmtH(c.total)}</td><td>${repRes(c)}</td><td>${otCell(c)}</td><td>${esc(bName(e.b))}</td><td>${dedCell(x)}</td></tr>`;
   });
-  if(!rows.some(x=>present(x.e))) h+=`<tr><td colspan="8" class="abs">لا يوجد دوام بهذه الفترة</td></tr>`;
+  if(!rows.some(y=>present(y.e)||y.x)) h+=`<tr><td colspan="9" class="abs">لا يوجد دوام بهذه الفترة</td></tr>`;
   const S=sumEntries(rows.map(x=>x.e));
-  h+=`<tr class="tot"><td colspan="8">أيام الحضور ${S.pres} · أيام كاملة ${S.days} · عدد الساعات ${fmtH(S.hrs)} · أوفر تايم ${fmtH(S.ot)}</td></tr></table>`;
+  h+=`<tr class="tot"><td colspan="9">أيام الحضور ${S.pres} · أيام كاملة ${S.days} · عدد الساعات ${fmtH(S.hrs)} · أوفر تايم ${fmtH(S.ot)} · مجموع الخصم ${fmtDL(dedSum(rows))}</td></tr></table>`;
   h+=`<table style="margin-top:8px"><tr><th>البناية</th><th>أيام الحضور</th><th>أيام كاملة</th><th>عدد الساعات</th><th>أوفر تايم</th></tr>`;
   buildings.forEach(b=>{ const s2=sumEntries(rows.map(x=>x.e).filter(e=>present(e)&&e.b===b.id));
     h+=`<tr><td>${esc(b.name)}</td><td>${s2.pres}</td><td>${s2.days}</td><td>${fmtH(s2.hrs)}</td><td>${fmtH(s2.ot)}</td></tr>`; });
