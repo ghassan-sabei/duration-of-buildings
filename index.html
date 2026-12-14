@@ -317,6 +317,16 @@
         <button class="btn sec" id="switchProj">المشاريع / تبديل المشروع</button>
       </div>
       <div class="card">
+        <h2>أجهزة الفورمان</h2>
+        <div id="fmList"></div>
+        <p class="muted">الفورمان يسجل دوام اليوم بس من برنامجه الخاص (العمال والمقاولين)، وما يقدر يعدّل أو يمسح أو يخصم أو يشوف التقارير. أول ما يفتح برنامجه يطلع طلبه هنا وتوافق عليه. "إلغاء" يمنعه فوراً.</p>
+      </div>
+      <div class="card">
+        <h2>أجهزة الإدارة</h2>
+        <div id="adList"></div>
+        <p class="muted">الأجهزة اللي دخلت بكلمة السر. إذا ضاع تلفون أو تبدّل، شيله من هنا.</p>
+      </div>
+      <div class="card">
         <h2>تغيير رمز المشروع</h2>
         <div class="row"><input type="text" id="newCode" class="grow" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="الرمز الجديد"><button class="btn" id="changeCodeBtn">تغيير</button></div>
         <div class="err" id="codeChErr"></div>
@@ -423,6 +433,13 @@ let buildings = DEFAULT_BUILDINGS;
 let autoLock = false;
 let projectName = "";
 let listenersOn = false;
+/* كلمة السر بالسيرفر: projects/{رمز}/secret/pw ما يقرأها غير أجهزة الإدارة (admins/{جهاز}).
+   الجهاز يصير إدارة لما يكتب كلمة السر الصحيحة، والسيرفر هو اللي يفحص (قواعد الأمان).
+   passHash القديم بالإعدادات يبقى لحد ما تنلصق القواعد، وبعدها ينشال تلقائياً. */
+let legacyHash=null, secretHash=null, hasPw=false, isAdmin=false, myUid=null, settingsData={};
+let settingsLoaded=false, adminLoaded=false, secretLoaded=false, secretDenied=false, settingsFromCache=true, adminWritten=false, adminConfirmed=false;
+let secretUnsub=null, syncing=false, cleanedLegacy=false, enteredApp=false;
+let admins=[], foremen=[], fmReqs=[];
 
 /* ---------- أدوات ---------- */
 async function sha256(text){
@@ -499,7 +516,10 @@ function startProject(){
       saveProjList(projList().filter(x=>x.code!==PROJ&&x.code!==mv).concat([{code:mv,name:old.name,hash:old.hash}]));
       toast("رمز المشروع تغيّر إلى "+mv); setTimeout(()=>switchTo(mv),1200); return;
     }
-    serverHash = snap.exists() ? (snap.data().passHash||null) : null;
+    legacyHash = snap.exists() ? (snap.data().passHash||null) : null;
+    hasPw = !!(snap.exists() && snap.data().hasPw);
+    settingsData = snap.exists() ? snap.data() : {};
+    settingsFromCache = snap.metadata.fromCache;
     const bl = snap.exists() && snap.data().buildings;
     buildings = Array.isArray(bl)&&bl.length ? bl : DEFAULT_BUILDINGS;
     autoLock = !!(snap.exists() && snap.data().autoLock);
@@ -511,15 +531,92 @@ function startProject(){
     renderBuildings(); if(typeof renderAttend==="function"){ renderAttend(); renderContr(); }
     if(projectName) upsertProj(PROJ,{name:projectName});
     $("projChip").textContent="🏢 "+(projectName||PROJ)+" ▾";
-    const local = getHash();
-    if(serverHash && local===serverHash){ enterApp(); }
-    else if(!serverHash && snap.metadata.fromCache && !navigator.onLine){
-      $("bootView").textContent="أول تشغيل يحتاج إنترنت.";
-      show("bootView");
-    }
-    else { showLogin(!serverHash); }
+    settingsLoaded=true; decide();
   }, ()=>{ $("bootView").textContent="خطأ بالاتصال بالسيرفر (تحقق من القواعد)."; });
+  myUid = auth.currentUser.uid;
+  onSnapshot(adminRef(myUid), s=>{
+    const was=isAdmin; isAdmin=s.exists(); adminLoaded=true;
+    const me=projList().find(x=>x.code===PROJ)||{};
+    if(isAdmin && !me.admin) upsertProj(PROJ,{admin:true});
+    // جهاز كان إدارة وانشال من "أجهزة الإدارة": ينسى كلمة السر ويطلبها من جديد
+    const fromServer = !s.metadata.fromCache && !s.metadata.hasPendingWrites;
+    if(isAdmin && fromServer) adminConfirmed=true;
+    // (ما نعتمد على رد السيرفر إذا هالجهاز لسه كاتب نفسه وما تأكد، لأن الرد ممكن يوصل قبل الكتابة)
+    if(!isAdmin && me.admin && fromServer && (adminConfirmed || !adminWritten)){ adminConfirmed=false; upsertProj(PROJ,{admin:false}); clearHash(); }
+    if(isAdmin && (!was || secretDenied)) watchSecret();
+    decide();
+  }, ()=>{ isAdmin=false; adminLoaded=true; decide(); });
+  watchSecret();
 }
+function secretRef(){ return doc(db,"projects",PROJ,"secret","pw"); }
+function adminRef(uid){ return doc(db,"projects",PROJ,"admins",uid); }
+function devCode(uid){ return String(uid||"").slice(0,6).toUpperCase(); }
+function devKind(){ return window.AndroidBridge ? "تلفون" : /Windows/.test(navigator.userAgent) ? "ويندوز" : "متصفح"; }
+function adminData(h){ return {h, dev:devCode(myUid), kind:devKind(), at:serverTimestamp()}; }
+function watchSecret(){
+  if(secretUnsub) secretUnsub();
+  secretDenied=false;
+  secretUnsub=onSnapshot(secretRef(), s=>{
+    secretHash = s.exists() ? (s.data().h||null) : null; secretLoaded=true; decide();
+  }, ()=>{ secretUnsub=null; secretHash=null; secretDenied=true; secretLoaded=true; decide(); });
+}
+// يقرر: دخول، أو شاشة كلمة السر، أو أول تشغيل
+function decide(){
+  if(!settingsLoaded || !adminLoaded || !secretLoaded) return;
+  serverHash = secretHash || legacyHash;
+  const local = getHash();
+  if(serverHash){
+    if(local===serverHash){
+      syncAdmin(local);
+      // بعد القواعد: الجهاز ما يدخل لحد ما السيرفر يقبله كجهاز إدارة
+      if(isAdmin || !secretDenied) enterApp();
+    }
+    else showLoginOnce(false);
+  } else if(local && !isAdmin){
+    // ما نقدر نقرأ كلمة السر: نخلي السيرفر يفحص كلمة السر المحفوظة بهذا الجهاز
+    syncAdmin(local, true);
+  } else if(hasPw || secretDenied){
+    showLoginOnce(false);
+  } else if(settingsFromCache && !navigator.onLine){
+    $("bootView").textContent="أول تشغيل يحتاج إنترنت."; show("bootView");
+  } else showLoginOnce(true);
+}
+function showLoginOnce(isFirst){
+  enteredApp=false;
+  if(!$("loginView").classList.contains("hidden") && firstSetup===isFirst) return;
+  showLogin(isFirst);
+}
+// يسجل هذا الجهاز كجهاز إدارة، وينقل كلمة السر القديمة لمكانها الجديد إذا ما انتقلت
+function syncAdmin(h, mustCheck){
+  if(syncing) return;
+  const maySecret = !secretHash && legacyHash===h; // كلمة السر لسه بالمكان القديم
+  if(isAdmin && !(maySecret && !secretDenied)){ cleanupLegacy(); return; }
+  syncing=true;
+  const put=withSecret=>{
+    const b=FB.writeBatch(db);
+    if(withSecret){ b.set(secretRef(),{h}); b.set(settingsRef,{hasPw:true},{merge:true}); }
+    if(!isAdmin){ b.set(adminRef(myUid),adminData(h)); adminWritten=true; }
+    return b.commit();
+  };
+  (maySecret ? put(true).catch(()=>put(false)) : put(false)).then(()=>{ syncing=false; }).catch(err=>{
+    syncing=false;
+    if(mustCheck && err && err.code==="permission-denied"){ clearHash(); decide(); }
+  });
+}
+// بعد ما تنلصق قواعد الأمان: يشيل كلمة السر القديمة من الإعدادات (لأن الفورمان يقرأ الإعدادات)
+async function cleanupLegacy(){
+  if(cleanedLegacy || !isAdmin || !secretHash || !legacyHash) return;
+  cleanedLegacy=true;
+  try{
+    await withNet(FB.getDocsFromServer(FB.query(collection(db,"_rules_probe"),FB.limit(1))));
+    cleanedLegacy=false; // القواعد لسه ما انلصقت
+  }catch(err){
+    if(!(err && err.code==="permission-denied")){ cleanedLegacy=false; return; }
+    const nd={...settingsData}; delete nd.passHash; nd.hasPw=true;
+    const b=FB.writeBatch(db); b.set(settingsRef,nd); b.commit().catch(()=>{ cleanedLegacy=false; });
+  }
+}
+setInterval(()=>{ if(isAdmin) cleanupLegacy(); },10*60*1000);
 
 /* ---------- رمز المشروع (ربط الأجهزة) ---------- */
 function showCode(){ $("codeErr").textContent=""; $("codeBack").classList.toggle("hidden",!projList().length); show("codeView"); }
@@ -594,9 +691,26 @@ $("loginBtn").onclick = async ()=>{
   const h = await sha256(p1);
   if(firstSetup){
     if(p1!==p2){ $("loginErr").textContent="كلمتا السر غير متطابقتين"; return; }
-    setDoc(settingsRef,{passHash:h, updatedAt:serverTimestamp()},{merge:true});
-  } else if(h!==serverHash){
-    $("loginErr").textContent="كلمة السر غلط"; return;
+    const b=FB.writeBatch(db);
+    b.set(settingsRef,{hasPw:true, updatedAt:serverTimestamp()},{merge:true});
+    b.set(secretRef(),{h}); b.set(adminRef(myUid),adminData(h)); adminWritten=true;
+    b.commit().catch(()=>{});
+    secretHash=h; serverHash=h;
+  } else if(serverHash){
+    if(h!==serverHash){ $("loginErr").textContent="كلمة السر غلط"; return; }
+    syncAdmin(h);
+  } else {
+    // كلمة السر ما تنقرأ من هذا الجهاز: السيرفر يفحصها
+    $("loginBtn").disabled=true; $("loginErr").textContent="جارِ الفحص...";
+    try{
+      const b=FB.writeBatch(db); b.set(adminRef(myUid),adminData(h)); adminWritten=true; await withNet(b.commit());
+      $("loginErr").textContent="";
+    }catch(err){
+      $("loginErr").textContent = (err&&err.code==="permission-denied") ? "كلمة السر غلط" : "يحتاج إنترنت حتى يتأكد من كلمة السر";
+      return;
+    }finally{ $("loginBtn").disabled=false; }
+    setHash(h); $("pw1").value=$("pw2").value="";
+    show("bootView"); $("bootView").textContent="جارِ الدخول..."; return; // يدخل لما توصل كلمة السر من السيرفر
   }
   setHash(h);
   $("pw1").value=$("pw2").value="";
@@ -616,7 +730,13 @@ $("changePwBtn").onclick = async ()=>{
   if(n1!==n2){ err.textContent="الجديدتان غير متطابقتين"; return; }
   const h=await sha256(n1);
   setHash(h);
-  setDoc(settingsRef,{passHash:h, updatedAt:serverTimestamp()},{merge:true});
+  const b=FB.writeBatch(db);
+  b.set(secretRef(),{h}); b.set(adminRef(myUid),adminData(h)); adminWritten=true;
+  // النسخ القديمة من البرنامج تقرأ passHash لحد ما تنلصق القواعد
+  if(legacyHash) b.set(settingsRef,{passHash:h, hasPw:true, updatedAt:serverTimestamp()},{merge:true});
+  else b.set(settingsRef,{hasPw:true, updatedAt:serverTimestamp()},{merge:true});
+  b.commit().catch(()=>{});
+  secretHash=h; serverHash=h;
   $("curPw").value=$("newPw1").value=$("newPw2").value="";
   toast("تم تغيير كلمة السر");
 };
@@ -652,8 +772,17 @@ $("changeCodeBtn").onclick=async ()=>{
     }
     const sq=await withNet(FB.getDocsFromServer(collection(db,"projects",PROJ,"meta")));
     const sd=(sq.docs.find(d=>d.id==="settings")||{data:()=>({})}).data();
-    sets.push(["set",doc(db,"projects",nc,"meta","settings"),sd]);
-    await commitOps(sets);           // أولاً نسخ للرمز الجديد
+    // أولاً كلمة السر وأجهزة الإدارة بالرمز الجديد (قواعد السيرفر تطلبها قبل باقي البيانات)
+    const nsd={...sd}; delete nsd.passHash; nsd.hasPw=true;
+    const first=[["set",doc(db,"projects",nc,"meta","settings"),nsd],["set",doc(db,"projects",nc,"secret","pw"),{h:serverHash}],
+      ["set",doc(db,"projects",nc,"admins",myUid),adminData(serverHash)]];
+    const aq=await withNet(FB.getDocsFromServer(col("admins")));
+    aq.docs.forEach(d=>{ if(d.id!==myUid) first.push(["set",doc(db,"projects",nc,"admins",d.id),{...d.data(),h:serverHash}]); });
+    // الفورمان ينتقل وياه، ما يحتاج موافقة من جديد
+    const fq=await withNet(FB.getDocsFromServer(col("foremen")));
+    fq.docs.forEach(d=>{ sets.push(["set",doc(db,"projects",nc,"foremen",d.id),d.data()]); dels.push(["del",d.ref]); });
+    await commitOps(first);
+    await commitOps(sets);           // نسخ البيانات للرمز الجديد
     movingCode=true;
     await commitOps(dels);           // بعدها مسح القديم
     await commitOps([["set",doc(db,"projects",PROJ,"meta","settings"),{movedTo:nc}]]); // تحويل الأجهزة الثانية
@@ -753,15 +882,58 @@ function openProjects(){
 }
 $("logoutBtn").onclick = ()=>{
   if(!confirm("تسجيل خروج من هذا الجهاز؟")) return;
-  clearHash();
+  clearHash(); upsertProj(PROJ,{admin:false});
+  if(myUid) deleteDoc(adminRef(myUid)).catch(()=>{});
   showLogin(false);
 };
 
+/* ---------- أجهزة الفورمان والإدارة ---------- */
+function tsText(t){ try{ const d=t&&t.toDate?t.toDate():null; return d?fmtDate(new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10)):""; }catch(e){ return ""; } }
+function renderDevices(){
+  const fl=$("fmList"), al=$("adList"); if(!fl||!al) return;
+  const okIds=new Set(foremen.filter(f=>f.active!==false).map(f=>f.id));
+  const pend=fmReqs.filter(r=>!okIds.has(r.id));
+  const act=foremen.filter(f=>f.active!==false);
+  let h="";
+  if(pend.length) h+=`<p style="margin:0 0 6px;font-weight:700">طلبات جديدة</p><div class="list" style="border-top:1px solid var(--line);border-radius:10px;margin-bottom:10px">`+
+    pend.map(r=>`<div class="item" style="cursor:default"><span><b>${esc(r.name||"بدون اسم")}</b><br><small class="muted" dir="ltr">${esc(r.dev||devCode(r.id))}</small> <small class="muted">${tsText(r.at)}</small></span>
+      <span class="row"><button class="btn ok sm" data-fok="${r.id}">موافقة</button><button class="btn sec sm" data-fno="${r.id}">رفض</button></span></div>`).join("")+`</div>`;
+  h+=`<div class="list" style="border-top:1px solid var(--line);border-radius:10px">`+
+    (act.map(f=>`<div class="item" style="cursor:default"><span><b>${esc(f.name||"بدون اسم")}</b><br><small class="muted" dir="ltr">${esc(f.dev||devCode(f.id))}</small></span>
+      <button class="btn bad sm" data-fdel="${f.id}">إلغاء</button></div>`).join("")||`<div class="empty" style="padding:14px">ماكو فورمان موافَق عليه</div>`)+`</div>`;
+  fl.innerHTML=h;
+  fl.querySelectorAll("[data-fok]").forEach(b=>b.onclick=()=>{
+    const r=fmReqs.find(x=>x.id===b.dataset.fok); if(!r) return;
+    if(!confirm(`موافقة على ${r.name||"هذا الجهاز"} (${r.dev||devCode(r.id)})؟\nيقدر يسجل دوام اليوم للعمال والمقاولين بس.`)) return;
+    const bt=FB.writeBatch(db);
+    bt.set(dref("foremen",r.id),{name:r.name||"",dev:r.dev||devCode(r.id),active:true,at:serverTimestamp()});
+    bt.delete(dref("foremanReq",r.id)); bt.commit().catch(()=>toast("ما انحفظ")); toast("تمت الموافقة");
+  });
+  fl.querySelectorAll("[data-fno]").forEach(b=>b.onclick=()=>{ if(confirm("رفض هذا الطلب؟")) deleteDoc(dref("foremanReq",b.dataset.fno)); });
+  fl.querySelectorAll("[data-fdel]").forEach(b=>b.onclick=()=>{
+    const f=foremen.find(x=>x.id===b.dataset.fdel);
+    if(!confirm(`إلغاء ${f?.name||"هذا الفورمان"}؟ ما يقدر يسجل بعد، ولازم يطلب موافقة من جديد.`)) return;
+    deleteDoc(dref("foremen",b.dataset.fdel)); toast("انلغى");
+  });
+  al.innerHTML=`<div class="list" style="border-top:1px solid var(--line);border-radius:10px">`+
+    (admins.map(a=>`<div class="item" style="cursor:default"><span><b>${esc(a.kind||"جهاز")}</b> <small class="muted" dir="ltr">${esc(a.dev||devCode(a.id))}</small>${a.id===myUid?' <span class="tag" style="background:#dcf3e5;color:var(--ok)">هذا الجهاز</span>':""}<br><small class="muted">${tsText(a.at)}</small></span>
+      ${a.id===myUid?"":`<button class="btn sec sm" data-adel="${a.id}">شيل</button>`}</div>`).join("")||`<div class="empty" style="padding:14px">ماكو</div>`)+`</div>`;
+  al.querySelectorAll("[data-adel]").forEach(b=>b.onclick=async ()=>{
+    if(!confirm("شيل هذا الجهاز من الإدارة؟ يطلب كلمة السر من جديد.")) return;
+    if(!await askPassword("تأكيد")) return;
+    deleteDoc(dref("admins",b.dataset.adel)); toast("انشال");
+  });
+}
+
 /* ---------- دخول التطبيق ---------- */
 function enterApp(){
+  enteredApp=true;
   show("appView"); updateNet();
   if(listenersOn) return;
   listenersOn = true;
+  onSnapshot(col("admins"), s=>{ admins=s.docs.map(d=>({id:d.id,...d.data()})); renderDevices(); },()=>{});
+  onSnapshot(col("foremen"), s=>{ foremen=s.docs.map(d=>({id:d.id,...d.data()})); renderDevices(); },()=>{});
+  onSnapshot(col("foremanReq"), s=>{ fmReqs=s.docs.map(d=>({id:d.id,...d.data()})); renderDevices(); },()=>{});
   onSnapshot(col("trades"), s=>{
     trades = s.docs.map(d=>({id:d.id,...d.data()}))
       .sort((a,b)=>(a.name||"").localeCompare(b.name||"","ar"));

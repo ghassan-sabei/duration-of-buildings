@@ -1,0 +1,121 @@
+rules_version = '2';
+// قواعد الأمان لبرنامج دوام عمال البنايات وبرنامج الفورمان.
+// تنلصق بصفحة Firebase: Firestore Database > Rules > Publish.
+// - أجهزة الإدارة (اللي دخلت بكلمة السر، مسجلة تحت admins): كل شي.
+// - الفورمان (موافَق عليه تحت foremen): يقرأ الأسماء والبنايات، ويضيف دوام اليوم بس. ما يعدل ولا يمسح.
+// - أي جهاز ثاني: ممنوع.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+
+    // من النسخة القديمة قبل نظام رمز المشروع: قراءة علامة النقل بس
+    match /settings/app {
+      allow read: if signedIn();
+    }
+
+    match /projects/{p} {
+      function adminDoc() { return /databases/$(database)/documents/projects/$(p)/admins/$(request.auth.uid); }
+      function fmDoc() { return /databases/$(database)/documents/projects/$(p)/foremen/$(request.auth.uid); }
+      function secretDoc() { return /databases/$(database)/documents/projects/$(p)/secret/pw; }
+      function settingsDoc() { return /databases/$(database)/documents/projects/$(p)/meta/settings; }
+
+      function isAdmin() { return signedIn() && exists(adminDoc()); }
+      function isForeman() {
+        return signedIn() && exists(fmDoc()) && get(fmDoc()).data.get('active', true) != false;
+      }
+
+      // بداية اليوم بتوقيت بغداد (UTC+3)
+      function dayStart(d) {
+        let x = d.split('-');
+        return timestamp.date(int(x[0]), int(x[1]), int(x[2])) - duration.value(3, 'h');
+      }
+      // الفورمان يسجل يوم اليوم بس (مع مهلة ليوم إضافي إذا كان بدون إنترنت)،
+      // واليوم مو مقفول. إذا القفل تلقائي، اليوم ينقفل بعد منتصف الليل.
+      function canRecord(d) {
+        let dayPath = /databases/$(database)/documents/projects/$(p)/days/$(d);
+        let autoLock = get(settingsDoc()).data.get('autoLock', false) == true;
+        return isForeman()
+          && d.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && request.time >= dayStart(d)
+          && request.time < dayStart(d) + duration.value(autoLock ? 24 : 48, 'h')
+          && !(exists(dayPath) && get(dayPath).data.get('locked', false) == true);
+      }
+      // ما يغيّر غير الحقل المسموح (entries أو rows) والتاريخ
+      function fieldsOk(field, d) {
+        let keys = resource == null
+          ? request.resource.data.keys()
+          : request.resource.data.diff(resource.data).affectedKeys();
+        return keys.hasOnly([field, 'date']) && request.resource.data.get('date', d) == d;
+      }
+      // يضيف تسجيل جديد بس: ما يغيّر ولا يمسح تسجيل موجود
+      function onlyAdds(field) {
+        let before = resource == null ? {} : resource.data.get(field, {});
+        let df = request.resource.data.get(field, {}).diff(before);
+        return df.changedKeys().size() == 0 && df.removedKeys().size() == 0 && df.addedKeys().size() <= 1;
+      }
+
+      // إعدادات المشروع (الاسم والبنايات ونوع القفل)
+      match /meta/{id} {
+        allow read: if signedIn();
+        allow create: if signedIn() && id == 'settings' && !('passHash' in request.resource.data);
+        // existsAfter: جهاز يدخل بكلمة السر ويعدّل الإعدادات بنفس الحفظة
+        allow update, delete: if signedIn() && existsAfter(adminDoc());
+      }
+
+      // كلمة السر (مشفّرة). ما يقرأها غير الإدارة.
+      match /secret/{id} {
+        allow read, update, delete: if isAdmin();
+        allow create: if signedIn() && id == 'pw'
+          && (!exists(settingsDoc()) || get(settingsDoc()).data.get('passHash', '') == request.resource.data.h);
+      }
+
+      // أجهزة الإدارة: الجهاز يدخل بس إذا كلمة السر صح
+      match /admins/{uid} {
+        allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+        allow create: if signedIn() && request.resource.data.h == getAfter(secretDoc()).data.h
+          && (request.auth.uid == uid || existsAfter(adminDoc()));
+        allow update, delete: if isAdmin();
+      }
+
+      // أجهزة الفورمان الموافَق عليها
+      match /foremen/{uid} {
+        allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+        allow write: if isAdmin();
+      }
+
+      // طلبات الفورمان
+      match /foremanReq/{uid} {
+        allow read, delete: if isAdmin();
+        allow create, update: if signedIn() && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['name', 'dev', 'at'])
+          && request.resource.data.name is string && request.resource.data.name.size() <= 60;
+      }
+
+      // الأسماء: الفورمان يقرأ بس
+      match /workers/{id} {
+        allow read: if isAdmin() || isForeman();
+        allow write: if isAdmin();
+      }
+      match /trades/{id} {
+        allow read: if isAdmin() || isForeman();
+        allow write: if isAdmin();
+      }
+      match /contractors/{id} {
+        allow read: if isAdmin() || isForeman();
+        allow write: if isAdmin();
+      }
+
+      // دوام العمال: الفورمان يضيف عامل جديد لدوام اليوم بس، وما يقرأ (فيه الخصومات)
+      match /days/{d} {
+        allow read, write: if isAdmin();
+        allow create, update: if canRecord(d) && fieldsOk('entries', d) && onlyAdds('entries');
+      }
+      // دوام المقاولين: نفس الشي
+      match /cdays/{d} {
+        allow read, write: if isAdmin();
+        allow create, update: if canRecord(d) && fieldsOk('rows', d) && onlyAdds('rows');
+      }
+    }
+  }
+}
