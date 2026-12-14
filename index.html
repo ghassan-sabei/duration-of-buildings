@@ -575,6 +575,8 @@ function decide(){
   } else if(local && !isAdmin){
     // ما نقدر نقرأ كلمة السر: نخلي السيرفر يفحص كلمة السر المحفوظة بهذا الجهاز
     syncAdmin(local, true);
+  } else if(local && enteredApp){
+    // جهاز داخل وكلمة السر محفوظة: رد ناقص لحظي من السيرفر، ما نطلّعه لشاشة أول تشغيل
   } else if(hasPw || secretDenied){
     showLoginOnce(false);
   } else if(settingsFromCache && !navigator.onLine){
