@@ -1725,7 +1725,7 @@ function repDaily(d){
       const e=E[w.id], x=dedOf(day,w.id); i++; if(x) tDed+=x.a;
       if(!present(e)){ h+=`<tr><td>${i}</td><td class="n">${esc(w.name)}</td><td class="abs" colspan="6">غائب</td><td>${dedCell(x)}</td><td class="sig"></td></tr>`; return; }
       const c=calc(e);
-      h+=`<tr><td>${i}</td><td class="n">${esc(w.name)}</td><td>${fmtT(e.in)}</td><td>${fmtT(e.out)}</td><td>${c.err?"":fmtH(c.total)}</td><td>${repRes(c)}</td><td>${otCell(c)}</td><td>${esc(bName(e.b))}</td><td>${dedCell(x)}</td><td class="sig"></td></tr>`;
+      h+=`<tr><td>${i}</td><td class="n">${esc(w.name)}</td><td>${fmtT(e.in)}</td><td>${fmtT(e.out)}</td><td>${(c.err||c.day)?"":fmtH(c.total)}</td><td>${repRes(c)}</td><td>${otCell(c)}</td><td>${esc(bName(e.b))}</td><td>${dedCell(x)}</td><td class="sig"></td></tr>`;
     });
   });
   if(!ws.length) h+=`<tr><td colspan="10" class="abs">لا يوجد دوام بهذا اليوم</td></tr>`;
@@ -1769,7 +1769,7 @@ function repWorker(ym,wid){
     const dn=DAYS[new Date(d+"T12:00:00").getDay()];
     if(!present(e)){ if(x) h+=`<tr><td>${fmtDate(d)}</td><td>${dn}</td><td class="abs" colspan="6">غائب</td><td>${dedCell(x)}</td></tr>`; return; } // الأيام بدون دوام وبدون خصم ما تنكتب
     const c=calc(e);
-    h+=`<tr><td>${fmtDate(d)}</td><td>${dn}</td><td>${fmtT(e.in)}</td><td>${fmtT(e.out)}</td><td>${c.err?"":fmtH(c.total)}</td><td>${repRes(c)}</td><td>${otCell(c)}</td><td>${esc(bName(e.b))}</td><td>${dedCell(x)}</td></tr>`;
+    h+=`<tr><td>${fmtDate(d)}</td><td>${dn}</td><td>${fmtT(e.in)}</td><td>${fmtT(e.out)}</td><td>${(c.err||c.day)?"":fmtH(c.total)}</td><td>${repRes(c)}</td><td>${otCell(c)}</td><td>${esc(bName(e.b))}</td><td>${dedCell(x)}</td></tr>`;
   });
   if(!rows.some(y=>present(y.e)||y.x)) h+=`<tr><td colspan="9" class="abs">لا يوجد دوام بهذه الفترة</td></tr>`;
   const S=sumEntries(rows.map(x=>x.e));
