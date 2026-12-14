@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="theme-color" content="#2b3a67">
+<title>تسجيل الدوام — الفورمان</title>
+<style>
+  :root{--bg:#f2f4f7;--card:#fff;--ink:#1d2330;--muted:#6b7280;--line:#e3e6eb;
+    --pri:#2b3a67;--pri2:#2d5590;--ok:#1e8e4e;--warn:#b45309;--bad:#b42318;}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);
+    font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;font-size:16px}
+  button,input,select{font:inherit}
+  .hidden{display:none!important}
+  header{position:sticky;top:0;z-index:5;background:var(--pri);color:#fff;padding:12px 16px;display:flex;align-items:center;justify-content:space-between}
+  header h1{font-size:17px;margin:0}
+  header small{display:block;font-size:12px;opacity:.85;margin-top:2px}
+  #netState{font-size:12px;padding:3px 8px;border-radius:10px;background:rgba(255,255,255,.18)}
+  #netState.off{background:#b45309}
+  main{padding:12px 12px 40px;max-width:760px;margin:0 auto}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+  .card h2{font-size:16px;margin:0 0 10px}
+  .center{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+  .center .card{width:100%;max-width:400px;padding:22px}
+  .center h2{text-align:center;font-size:19px}
+  input[type=text],select{width:100%;padding:11px 12px;border:1px solid #cfd4dc;border-radius:9px;background:#fff;outline:none}
+  input:focus,select:focus{border-color:var(--pri2)}
+  .btn{border:0;border-radius:9px;padding:11px 16px;background:var(--pri);color:#fff;font-weight:600;cursor:pointer;white-space:nowrap}
+  .btn.sec{background:#e8ecf2;color:var(--ink)}
+  .btn.ok{background:var(--ok)}
+  .btn.sm{padding:7px 11px;font-size:14px}
+  .btn:disabled{opacity:.5}
+  .muted{color:var(--muted);font-size:14px}
+  .err{color:var(--bad);font-size:14px;min-height:18px;margin-top:6px}
+  .field{margin-bottom:12px}
+  .field label{display:block;font-size:14px;color:var(--muted);margin-bottom:5px}
+  .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+  .actions .btn{flex:1}
+  .soon{text-align:center;color:var(--muted);padding:40px 16px;line-height:1.8}
+  .devcode{font-size:30px;font-weight:800;letter-spacing:4px;text-align:center;direction:ltr;background:#f3f5f9;border-radius:10px;padding:10px;margin:10px 0}
+  .tabs{display:flex;gap:6px;margin-bottom:12px}
+  .tabs button{flex:1;border:1px solid var(--line);background:#fff;border-radius:10px;padding:10px;font-weight:600;color:var(--muted)}
+  .tabs button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+  .today{text-align:center;font-weight:700;font-size:17px}
+  .defs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+  .defs .span2{grid-column:1/-1}
+  .defs label{font-size:12px;color:var(--muted);display:block;margin-bottom:3px}
+  .defs select{padding:10px 6px}
+  .tf{display:flex;gap:3px;direction:ltr}
+  .tf select{flex:1;min-width:0;padding:9px 2px!important;text-align:center;text-align-last:center}
+  .stats{display:flex;gap:6px;margin-top:10px}
+  .stat{flex:1;background:#f3f5f9;border-radius:9px;padding:7px;text-align:center}
+  .stat b{display:block;font-size:18px}
+  .stat span{font-size:12px;color:var(--muted)}
+  .group{margin-bottom:12px}
+  .group-h{display:flex;justify-content:space-between;padding:8px 12px;background:#e6ebf2;border-radius:10px 10px 0 0;font-weight:700}
+  .group-h .count{font-weight:400;font-size:13px;color:var(--muted)}
+  .list{background:#fff;border:1px solid var(--line);border-top:0;border-radius:0 0 10px 10px}
+  .att{display:flex;align-items:center;gap:8px;padding:10px 12px;border-top:1px solid var(--line);cursor:pointer}
+  .att:first-child{border-top:0}
+  .chk{width:34px;height:34px;flex:0 0 34px;border-radius:9px;border:2px solid #cfd4dc;background:#fff;display:flex;align-items:center;justify-content:center;font-size:18px;color:#fff}
+  .att.ok .chk{background:var(--ok);border-color:var(--ok)}
+  .att.wait .chk{background:#f59e0b;border-color:#f59e0b}
+  .att.no .chk{background:var(--bad);border-color:var(--bad)}
+  .att .nm{flex:1;min-width:0}
+  .att .nm small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+  .st{font-size:12px;padding:3px 8px;border-radius:8px;white-space:nowrap}
+  .st.ok{background:#dcf3e5;color:var(--ok)}
+  .st.wait{background:#fff4d6;color:var(--warn)}
+  .st.no{background:#fde2e1;color:var(--bad)}
+  .cc{background:#fff;border:1px solid var(--line);border-radius:12px;margin-bottom:10px;overflow:hidden}
+  .cc-h{display:flex;align-items:center;gap:10px;padding:10px 12px}
+  .cc-h .nm{flex:1;font-weight:700}
+  .cc.on .cc-h{background:#eaf6ef}
+  .crow{display:flex;align-items:center;gap:8px;padding:9px 12px;border-top:1px solid var(--line);font-size:14px}
+  .crow .loc{flex:1}
+  .crow .loc small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+  .empty{text-align:center;color:var(--muted);padding:28px 10px}
+  .note{background:#fff4d6;color:var(--warn);border-radius:9px;padding:9px 12px;font-size:13px;margin-top:10px}
+  .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+  .modal{background:#fff;width:100%;max-width:520px;border-radius:16px 16px 0 0;padding:18px;max-height:88vh;overflow:auto}
+  @media(min-width:600px){.modal-bg{align-items:center}.modal{border-radius:16px}}
+  .modal h3{margin:0 0 14px;font-size:17px}
+  #toast{position:fixed;top:64px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:9px 16px;border-radius:9px;font-size:14px;z-index:30;opacity:0;transition:opacity .25s;pointer-events:none}
+  #toast.show{opacity:.92}
+</style>
+</head>
+<body>
+<div id="bootView" class="soon">جارِ الاتصال بالسيرفر...</div>
+
+<!-- رمز المشروع -->
+<div id="codeView" class="center hidden"><div class="card">
+  <h2>تسجيل الدوام — الفورمان</h2>
+  <p class="muted" style="text-align:center;margin:0 0 14px">اكتب <b>رمز المشروع</b> اللي تعطيك ياه الإدارة.</p>
+  <div class="field"><input type="text" id="codeIn" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" style="text-align:center"></div>
+  <div class="field"><label>اسمك</label><input type="text" id="nameIn" placeholder="مثلاً أبو علي"></div>
+  <div class="actions"><button class="btn" id="codeJoin">طلب الدخول</button></div>
+  <div class="err" id="codeErr"></div>
+</div></div>
+
+<!-- بانتظار موافقة الإدارة -->
+<div id="waitView" class="center hidden"><div class="card">
+  <h2>بانتظار موافقة الإدارة</h2>
+  <p class="muted" style="text-align:center;margin:0">انبعث طلب من هذا التلفون باسم <b id="wName"></b> للمشروع <b dir="ltr" id="wProj"></b>.</p>
+  <p class="muted" style="text-align:center">الإدارة توافق عليه من البرنامج الكبير. رمز هذا الجهاز:</p>
+  <div class="devcode" id="wDev"></div>
+  <p class="muted" style="text-align:center" id="wState"></p>
+  <div class="actions"><button class="btn sec" id="wChange">تغيير المشروع</button></div>
+</div></div>
+
+<!-- التسجيل -->
+<div id="appView" class="hidden">
+  <header>
+    <div><h1>تسجيل الدوام</h1><small id="hProj"></small></div>
+    <span id="netState">...</span>
+  </header>
+  <main>
+    <div class="card">
+      <div class="today" id="todayLbl"></div>
+      <div class="defs">
+        <div><label>دخول</label><span class="tfslot" data-id="defIn"></span></div>
+        <div><label>خروج</label><span class="tfslot" data-id="defOut"></span></div>
+        <div class="span2"><label>البناية</label><select id="defB"></select></div>
+      </div>
+      <div class="note">التسجيل نهائي: بعد ما تسجل ما تقدر تعدل أو تمسح. إذا غلطت، اتصل بالإدارة حتى تصلحه.</div>
+    </div>
+    <div class="tabs"><button id="tW" class="on">العمال</button><button id="tC">المقاولين</button></div>
+    <section id="secW">
+      <div class="card" style="padding:10px">
+        <div class="stats" style="margin-top:0" id="wStats"></div>
+        <div class="actions" style="margin-top:10px"><button class="btn ok" id="allBtn">تسجيل الباقين حاضرين</button></div>
+      </div>
+      <div id="wList"></div>
+    </section>
+    <section id="secC" class="hidden">
+      <div class="card" style="padding:10px"><div class="stats" style="margin-top:0" id="cStats"></div></div>
+      <div id="cList"></div>
+    </section>
+  </main>
+</div>
+
+<div id="modalRoot"></div>
+<div id="toast"></div>
+
+<script src="../fb.js"></script>
+<script>
+/* app-marker: dob_foreman_v1 */
+/* برنامج الفورمان: يسجل دوام العمال والمقاولين لليوم فقط.
+   ما يقرأ أيام الدوام من السيرفر (فيها الخصومات)، يعرض بس اللي انسجل من هذا التلفون.
+   ما يعدّل ولا يمسح ولا يضيف عامل. الحماية الحقيقية بقواعد السيرفر. */
+const FB = window.FB;
+const firebaseConfig = {
+  apiKey: "AIzaSyA5v4u5v0pyr9DqUzF8LA5WZ4UT4NBVhwQ",
+  authDomain: "duration-of-buildings.firebaseapp.com",
+  projectId: "duration-of-buildings",
+  storageBucket: "duration-of-buildings.firebasestorage.app",
+  messagingSenderId: "54696715728",
+  appId: "1:54696715728:web:a695bf1b438dadfd5e85d5"
+};
+// اسم منفصل حتى ما يختلط تخزينه ويا البرنامج الكبير إذا انفتح بنفس المتصفح
+const app = FB.initializeApp(firebaseConfig,"foreman");
+let auth;
+try{ auth = FB.initializeAuth(app,{persistence:[FB.indexedDBLocalPersistence,FB.browserLocalPersistence]}); }
+catch(e){ auth = FB.initializeAuth(app,{persistence:FB.inMemoryPersistence}); }
+let db;
+try{ db = FB.initializeFirestore(app,{localCache:FB.persistentLocalCache({tabManager:FB.persistentMultipleTabManager()})}); }
+catch(e){ db = FB.initializeFirestore(app,{localCache:FB.memoryLocalCache()}); }
+const { collection, doc, onSnapshot, serverTimestamp } = FB;
+
+window.__updateReady = function(){ if(confirm("توجد نسخة جديدة. تحديث الآن؟")) location.reload(); };
+
+const $ = id => document.getElementById(id);
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function norm(s){return String(s||"").trim().replace(/\s+/g," ")}
+function toast(msg){ const t=$("toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("show"),2200); }
+function show(v){ ["bootView","codeView","waitView","appView"].forEach(x=>$(x).classList.toggle("hidden",x!==v)); }
+function openModal(html){ $("modalRoot").innerHTML=`<div class="modal-bg"><div class="modal">${html}</div></div>`; return $("modalRoot").querySelector(".modal"); }
+function closeModal(){ $("modalRoot").innerHTML=""; }
+function withNet(pr){ return Promise.race([pr,new Promise((_,j)=>setTimeout(()=>j(new Error("timeout")),20000))]); }
+
+/* الإنترنت */
+function showNet(on){ $("netState").textContent=on?"متصل":"بدون إنترنت"; $("netState").classList.toggle("off",!on); }
+async function updateNet(){
+  if(!navigator.onLine){ showNet(false); return; }
+  try{ const c=new AbortController(), t=setTimeout(()=>c.abort(),6000);
+    await fetch("https://www.gstatic.com/generate_204?t="+Date.now(),{mode:"no-cors",cache:"no-store",signal:c.signal}); clearTimeout(t); showNet(true);
+  }catch(e){ showNet(false); }
+}
+addEventListener("online",updateNet); addEventListener("offline",updateNet); setInterval(updateNet,10000);
+
+/* التاريخ والوقت */
+const DAYS=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
+function todayStr(){ const d=new Date(); return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10); }
+function fmtDate(d){ const [y,m,dd]=d.split("-"); return `${dd}/${m}/${y}`; }
+function toMin(t){ if(!t||!/^\d\d:\d\d$/.test(t)) return null; const [h,m]=t.split(":").map(Number); return h*60+m; }
+function fmtT(t){ const m=toMin(t); if(m==null) return ""; let h=Math.floor(m/60), mi=m%60; const p=h<12?"ص":"م"; h=h%12||12; return `${h}:${String(mi).padStart(2,"0")} ${p}`; }
+function tfHTML(id,val){
+  let hs="",ms=""; for(let h=1;h<=12;h++) hs+=`<option value="${h}">${h}</option>`;
+  for(let m=0;m<60;m+=5) ms+=`<option value="${m}">${String(m).padStart(2,"0")}</option>`;
+  return `<div class="tf"><select class="h">${hs}</select><select class="m">${ms}</select><select class="p"><option value="am">ص</option><option value="pm">م</option></select><input type="hidden" id="${id}" value="${esc(val||"")}"></div>`;
+}
+function tfSync(box){ const inp=box.querySelector("input"), m=toMin(inp.value); if(m==null) return;
+  const h=Math.floor(m/60), mi=m%60, ms=box.querySelector(".m");
+  if(![...ms.options].some(o=>+o.value===mi)) ms.add(new Option(String(mi).padStart(2,"0"),mi));
+  box.querySelector(".h").value=String(h%12||12); ms.value=String(mi); box.querySelector(".p").value=h<12?"am":"pm"; }
+function tfWire(root){ root.querySelectorAll(".tf:not([data-w])").forEach(box=>{ box.dataset.w=1; tfSync(box);
+  box.querySelectorAll("select").forEach(s=>s.addEventListener("change",()=>{
+    let h=+box.querySelector(".h").value%12; if(box.querySelector(".p").value==="pm") h+=12;
+    const inp=box.querySelector("input"); inp.value=`${String(h).padStart(2,"0")}:${String(box.querySelector(".m").value).padStart(2,"0")}`;
+    inp.dispatchEvent(new Event("change")); })); }); }
+function setTF(id,val){ const inp=$(id); if(!inp) return; inp.value=val; tfSync(inp.closest(".tf")); }
+document.querySelectorAll(".tfslot").forEach(sl=>{ sl.outerHTML=tfHTML(sl.dataset.id,""); });
+tfWire(document);
+function hrsText(a,b){ const m=toMin(b)-toMin(a); if(!(m>0)) return ""; const h=Math.round(m/6)/10; return h+" ساعة"; }
+
+/* ---------- الربط بالمشروع وطلب الموافقة ---------- */
+const K_CODE="dob_fm_code", K_NAME="dob_fm_name";
+let PROJ=localStorage.getItem(K_CODE)||"", UID=null;
+function col(n){ return collection(db,"projects",PROJ,n); }
+function dref(n,id){ return doc(db,"projects",PROJ,n,id); }
+function devCode(){ return (UID||"").slice(0,6).toUpperCase(); }
+
+FB.onAuthStateChanged(auth, async user=>{
+  if(!user){ try{ await FB.signInAnonymously(auth); }catch(e){ $("bootView").textContent="تعذر الاتصال بالسيرفر. تأكد من الإنترنت وأعد فتح البرنامج."; } return; }
+  UID=user.uid;
+  if(!PROJ || !localStorage.getItem(K_NAME)){ showCode(); return; }
+  startProject();
+});
+
+function showCode(){ $("codeIn").value=PROJ; $("nameIn").value=localStorage.getItem(K_NAME)||""; $("codeErr").textContent=""; show("codeView"); }
+$("codeJoin").onclick=async ()=>{
+  const code=$("codeIn").value.trim().toLowerCase(), name=norm($("nameIn").value), e=$("codeErr");
+  e.textContent="";
+  if(!/^[a-z0-9-]{4,30}$/.test(code)){ e.textContent="اكتب رمز المشروع صح (أحرف إنكليزية وأرقام)"; return; }
+  if(name.length<2){ e.textContent="اكتب اسمك"; return; }
+  $("codeJoin").disabled=true;
+  try{
+    const q=await withNet(FB.getDocsFromServer(FB.query(collection(db,"projects",code,"meta"),FB.limit(1))));
+    if(q.empty){ e.textContent="ماكو مشروع بهذا الرمز. تأكد منه ويا الإدارة."; return; }
+    PROJ=code; localStorage.setItem(K_CODE,code); localStorage.setItem(K_NAME,name);
+    await withNet(sendReq());
+    location.reload();
+  }catch(err){ e.textContent="يحتاج إنترنت. جرّب مرة ثانية."; }
+  finally{ $("codeJoin").disabled=false; }
+};
+function sendReq(){
+  const b=FB.writeBatch(db);
+  b.set(dref("foremanReq",UID),{name:localStorage.getItem(K_NAME)||"",dev:devCode(),at:serverTimestamp()});
+  return b.commit();
+}
+$("wChange").onclick=()=>{ if(confirm("تغيير المشروع أو الاسم؟ لازم الإدارة توافق من جديد.")) showCode(); };
+
+let approved=false, started=false;
+function startProject(){
+  if(started) return; started=true;
+  $("wName").textContent=localStorage.getItem(K_NAME)||""; $("wProj").textContent=PROJ; $("wDev").textContent=devCode();
+  show("waitView"); $("wState").textContent="جارِ الفحص...";
+  onSnapshot(dref("foremen",UID), snap=>{
+    const ok=snap.exists() && snap.data().active!==false;
+    if(ok && !approved){ approved=true; enterApp(); }
+    else if(!ok){
+      if(approved){ approved=false; closeModal(); toast("الإدارة أوقفت هذا الجهاز"); }
+      show("waitView");
+      $("wState").textContent = snap.metadata.fromCache ? "يحتاج إنترنت حتى يعرف الجواب" : "لسه ما انوافق عليه";
+      if(!snap.metadata.fromCache) sendReq().catch(()=>{});
+    }
+  }, ()=>{ show("waitView"); $("wState").textContent="لسه ما انوافق عليه"; });
+}
+
+/* ---------- سجل هذا التلفون ----------
+   {w:{workerId:{in,out,b,st}}, c:{rowId:{cid,b,floor,flat,n,in,out,st}}} لكل يوم. st: wait / ok / no */
+function logKey(d){ return `dob_fm_log_${PROJ}_${d}`; }
+function getLog(d){ try{ return JSON.parse(localStorage.getItem(logKey(d)))||{w:{},c:{}}; }catch(e){ return {w:{},c:{}}; } }
+function putLog(d,l){ localStorage.setItem(logKey(d),JSON.stringify(l)); }
+function setSt(d,kind,id,st,msg){ const l=getLog(d); if(!l[kind][id]) return; l[kind][id].st=st; if(msg) l[kind][id].msg=msg; else delete l[kind][id].msg; putLog(d,l); render(); }
+function errMsg(err){ return (err&&err.code==="permission-denied") ? "رفضه السيرفر: مسجل من قبل أو اليوم مقفول" : "ما انحفظ"; }
+
+// يرسل للسيرفر. نفس القيمة لو انرسلت مرتين ما تضر (السيرفر يعتبرها نفس التسجيل)
+function sendW(d,wid,v){
+  const b=FB.writeBatch(db);
+  b.set(dref("days",d),{entries:{[wid]:{in:v.in,out:v.out,b:v.b}},date:d},{merge:true});
+  b.commit().then(()=>setSt(d,"w",wid,"ok")).catch(err=>setSt(d,"w",wid,"no",errMsg(err)));
+}
+function sendC(d,rid,v){
+  const b=FB.writeBatch(db);
+  b.set(dref("cdays",d),{rows:{[rid]:{cid:v.cid,b:v.b,floor:v.floor,flat:v.flat,n:v.n,in:v.in,out:v.out}},date:d},{merge:true});
+  b.commit().then(()=>setSt(d,"c",rid,"ok")).catch(err=>setSt(d,"c",rid,"no",errMsg(err)));
+}
+// عند الفتح: يعيد إرسال اللي ما وصل جوابه، ويمسح السجلات الأقدم من أسبوع
+function resendPending(){
+  const today=todayStr(), cut=new Date(Date.now()-8*864e5).toISOString().slice(0,10), pre=`dob_fm_log_${PROJ}_`;
+  Object.keys(localStorage).filter(k=>k.startsWith(pre)).forEach(k=>{
+    const d=k.slice(pre.length);
+    if(d<cut){ localStorage.removeItem(k); return; }
+    const l=getLog(d);
+    for(const id in l.w) if(l.w[id].st==="wait") sendW(d,id,l.w[id]);
+    for(const id in l.c) if(l.c[id].st==="wait") sendC(d,id,l.c[id]);
+  });
+  if(today) render();
+}
+
+/* ---------- البيانات (الأسماء والبنايات فقط) ---------- */
+let workers=[], trades=[], contractors=[], buildings=[], projectName="", listening=false;
+function bName(id){ return buildings.find(b=>b.id===id)?.name||"—"; }
+function cName(id){ return contractors.find(c=>c.id===id)?.name||"—"; }
+function enterApp(){
+  show("appView"); updateNet();
+  if(listening){ render(); return; }
+  listening=true;
+  onSnapshot(dref("meta","settings"), s=>{
+    const d=s.exists()?s.data():{};
+    if(d.movedTo){ localStorage.setItem(K_CODE,d.movedTo); toast("رمز المشروع تغيّر"); setTimeout(()=>location.reload(),1200); return; }
+    buildings=Array.isArray(d.buildings)&&d.buildings.length?d.buildings:[{id:"b1",name:"بناية 1"},{id:"b2",name:"بناية 2"},{id:"b3",name:"بناية 3"}];
+    projectName=d.projectName||""; $("hProj").textContent="🏢 "+(projectName||PROJ)+" · "+(localStorage.getItem(K_NAME)||"");
+    fillB(); render();
+  },()=>{});
+  onSnapshot(col("trades"), s=>{ trades=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.name||"").localeCompare(b.name||"","ar")); render(); },()=>{});
+  onSnapshot(col("workers"), s=>{ workers=s.docs.map(d=>({id:d.id,...d.data()})); render(); },()=>{});
+  onSnapshot(col("contractors"), s=>{ contractors=s.docs.map(d=>({id:d.id,...d.data()})); render(); },()=>{});
+  resendPending();
+  setInterval(()=>{ if($("todayLbl").dataset.d!==todayStr()) render(); },60000);
+}
+
+/* الافتراضي (على هذا التلفون) */
+function defs(){ try{ return JSON.parse(localStorage.getItem("dob_fm_defs"))||{}; }catch(e){ return {}; } }
+function curDefs(){ const L=defs(); return {in:L.in||"07:00", out:L.out||"16:30", b:(buildings.some(x=>x.id===L.b)?L.b:buildings[0]?.id)||""}; }
+function fillB(){ const D=curDefs(); $("defB").innerHTML=buildings.map(b=>`<option value="${b.id}">${esc(b.name)}</option>`).join(""); $("defB").value=D.b; setTF("defIn",D.in); setTF("defOut",D.out); }
+["defIn","defOut","defB"].forEach(id=>$(id).addEventListener("change",()=>localStorage.setItem("dob_fm_defs",JSON.stringify({in:$("defIn").value,out:$("defOut").value,b:$("defB").value}))));
+
+$("tW").onclick=()=>{ $("tW").classList.add("on"); $("tC").classList.remove("on"); $("secW").classList.remove("hidden"); $("secC").classList.add("hidden"); };
+$("tC").onclick=()=>{ $("tC").classList.add("on"); $("tW").classList.remove("on"); $("secC").classList.remove("hidden"); $("secW").classList.add("hidden"); };
+
+const ST={ok:"✓ انحفظ",wait:"⏳ بانتظار الإنترنت",no:"✗ ما انحفظ"};
+function render(){
+  if(!approved) return;
+  const d=todayStr(), dt=new Date(d+"T12:00:00");
+  $("todayLbl").textContent=`${DAYS[dt.getDay()]} ${fmtDate(d)}`; $("todayLbl").dataset.d=d;
+  renderW(d); renderC(d);
+}
+
+/* العمال */
+function renderW(d){
+  const L=getLog(d).w, list=workers.filter(w=>w.active!==false);
+  const done=list.filter(w=>L[w.id]&&L[w.id].st!=="no").length;
+  $("wStats").innerHTML=`<div class="stat"><b>${done}/${list.length}</b><span>مسجل من هذا التلفون</span></div>`;
+  if(!list.length){ $("wList").innerHTML=`<div class="empty">ماكو عمال بعد. الإدارة تضيفهم.</div>`; return; }
+  const order=[...trades.map(t=>t.id),"__none"], groups={};
+  list.forEach(w=>{ const k=trades.some(t=>t.id===w.tradeId)?w.tradeId:"__none"; (groups[k] ||= []).push(w); });
+  let html="";
+  order.forEach(k=>{ const g=groups[k]; if(!g) return;
+    g.sort((a,b)=>(a.name||"").localeCompare(b.name||"","ar"));
+    const tn=k==="__none"?"بدون مهنة":(trades.find(t=>t.id===k)?.name||"");
+    html+=`<div class="group"><div class="group-h"><span>${esc(tn)}</span><span class="count">${g.filter(w=>L[w.id]&&L[w.id].st!=="no").length}/${g.length}</span></div><div class="list">`;
+    g.forEach(w=>{ const e=L[w.id], st=e?e.st:"";
+      html+=`<div class="att ${st}" data-w="${w.id}"><div class="chk">${st==="ok"?"✓":st==="wait"?"⏳":st==="no"?"✗":""}</div>
+        <div class="nm">${esc(w.name)}${e?`<small>${fmtT(e.in)} – ${fmtT(e.out)} · ${esc(bName(e.b))}${e.msg?` · ${esc(e.msg)}`:""}</small>`:""}</div>
+        ${e?`<span class="st ${st}">${ST[st]}</span>`:""}</div>`; });
+    html+=`</div></div>`; });
+  $("wList").innerHTML=html;
+  $("wList").querySelectorAll("[data-w]").forEach(el=>el.onclick=()=>openW(el.dataset.w));
+}
+function openW(wid){
+  const d=todayStr(), e=getLog(d).w[wid], w=workers.find(x=>x.id===wid); if(!w) return;
+  if(e && e.st!=="no"){ toast("انسجل. للتصليح اتصل بالإدارة"); return; }
+  const D=curDefs();
+  const m=openModal(`<h3>${esc(w.name)}</h3>
+    <div class="defs">
+      <div><label>دخول</label>${tfHTML("eIn",D.in)}</div>
+      <div><label>خروج</label>${tfHTML("eOut",D.out)}</div>
+      <div class="span2"><label>البناية</label><select id="eB">${buildings.map(b=>`<option value="${b.id}" ${b.id===D.b?"selected":""}>${esc(b.name)}</option>`).join("")}</select></div>
+    </div>
+    <p class="muted" id="eH" style="text-align:center"></p>
+    <div class="err" id="eErr"></div>
+    <div class="actions"><button class="btn ok" id="eSave">تسجيل حاضر</button><button class="btn sec" id="eNo">إلغاء</button></div>`);
+  tfWire(m);
+  const upd=()=>{ m.querySelector("#eH").textContent=hrsText(m.querySelector("#eIn").value,m.querySelector("#eOut").value); };
+  m.querySelector("#eIn").onchange=upd; m.querySelector("#eOut").onchange=upd; upd();
+  m.querySelector("#eNo").onclick=closeModal;
+  m.querySelector("#eSave").onclick=()=>{
+    const v={in:m.querySelector("#eIn").value,out:m.querySelector("#eOut").value,b:m.querySelector("#eB").value};
+    if(!(toMin(v.out)>toMin(v.in))){ m.querySelector("#eErr").textContent="الخروج لازم يكون بعد الدخول"; return; }
+    recW(d,wid,v); closeModal();
+  };
+}
+function recW(d,wid,v){ const l=getLog(d); l.w[wid]={...v,st:"wait"}; putLog(d,l); render(); sendW(d,wid,v); }
+$("allBtn").onclick=()=>{
+  const d=todayStr(), L=getLog(d).w, D=curDefs();
+  const todo=workers.filter(w=>w.active!==false && !(L[w.id]&&L[w.id].st!=="no"));
+  if(!todo.length){ toast("الكل مسجل"); return; }
+  if(!(toMin(D.out)>toMin(D.in))){ toast("الخروج لازم يكون بعد الدخول"); return; }
+  if(!confirm(`تسجيل ${todo.length} عامل حاضر\n${fmtT(D.in)} – ${fmtT(D.out)} · ${bName(D.b)}\nالتسجيل نهائي. متأكد؟`)) return;
+  todo.forEach(w=>recW(d,w.id,{in:D.in,out:D.out,b:D.b}));
+};
+
+/* المقاولين */
+function locText(r){ return [bName(r.b), r.floor?`طابق ${r.floor}`:"", r.flat?`شقة ${r.flat}`:""].filter(Boolean).join(" · "); }
+function renderC(d){
+  const L=getLog(d).c, list=contractors.filter(c=>c.active!==false).sort((a,b)=>(a.name||"").localeCompare(b.name||"","ar"));
+  const rowsOf=cid=>Object.entries(L).filter(([k,r])=>r.cid===cid).map(([k,r])=>({id:k,...r}));
+  const on=list.filter(c=>rowsOf(c.id).some(r=>r.st!=="no")).length;
+  const n=Object.values(L).filter(r=>r.st!=="no").reduce((s,r)=>s+(+r.n||0),0);
+  $("cStats").innerHTML=`<div class="stat"><b>${on}/${list.length}</b><span>مقاول مسجل</span></div><div class="stat"><b>${n}</b><span>مجموع عمالهم</span></div>`;
+  if(!list.length){ $("cList").innerHTML=`<div class="empty">ماكو مقاولين بعد. الإدارة تضيفهم.</div>`; return; }
+  $("cList").innerHTML=list.map(c=>{ const rows=rowsOf(c.id), has=rows.some(r=>r.st!=="no");
+    return `<div class="cc ${has?"on":""}"><div class="cc-h"><span class="nm">${esc(c.name)}</span><button class="btn ok sm" data-add="${c.id}">+ ${has?"مكان ثاني":"حاضر"}</button></div>`+
+      rows.map(r=>`<div class="crow"><span class="loc">${esc(locText(r))}<small>${fmtT(r.in)} – ${fmtT(r.out)} · ${+r.n||0} عامل${r.msg?` · ${esc(r.msg)}`:""}</small></span><span class="st ${r.st}">${ST[r.st]}</span></div>`).join("")+`</div>`;
+  }).join("");
+  $("cList").querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>openC(b.dataset.add));
+}
+function openC(cid){
+  const d=todayStr(), D=curDefs(), lastB=localStorage.getItem("dob_fm_cb");
+  const b0=buildings.some(x=>x.id===lastB)?lastB:D.b;
+  const m=openModal(`<h3>${esc(cName(cid))}</h3>
+    <div class="defs">
+      <div class="span2"><label>البناية</label><select id="crB">${buildings.map(b=>`<option value="${b.id}" ${b.id===b0?"selected":""}>${esc(b.name)}</option>`).join("")}</select></div>
+      <div><label>الطابق</label><input type="text" id="crFloor" placeholder="مثلاً 7 أو سرداب"></div>
+      <div><label>الشقة</label><input type="text" id="crFlat" placeholder="مثلاً 3"></div>
+      <div class="span2"><label>عدد العمال ويا المقاول</label><input type="text" inputmode="numeric" id="crN" placeholder="0"></div>
+      <div><label>دخول</label>${tfHTML("crIn",D.in)}</div>
+      <div><label>خروج</label>${tfHTML("crOut",D.out)}</div>
+    </div>
+    <div class="err" id="crErr"></div>
+    <div class="actions"><button class="btn ok" id="crSave">تسجيل</button><button class="btn sec" id="crNo">إلغاء</button></div>`);
+  tfWire(m);
+  m.querySelector("#crNo").onclick=closeModal;
+  m.querySelector("#crSave").onclick=()=>{
+    const n=parseInt(String(m.querySelector("#crN").value).replace(/[٠-٩]/g,x=>"٠١٢٣٤٥٦٧٨٩".indexOf(x)),10);
+    const v={cid,b:m.querySelector("#crB").value,floor:norm(m.querySelector("#crFloor").value),flat:norm(m.querySelector("#crFlat").value),
+      n:isNaN(n)?0:n,in:m.querySelector("#crIn").value,out:m.querySelector("#crOut").value};
+    const e=m.querySelector("#crErr");
+    if(!(toMin(v.out)>toMin(v.in))){ e.textContent="الخروج لازم يكون بعد الدخول"; return; }
+    if(v.n<0||v.n>500){ e.textContent="عدد العمال غلط"; return; }
+    if(!confirm(`تسجيل ${cName(cid)}\n${locText(v)} · ${v.n} عامل\nالتسجيل نهائي. متأكد؟`)) return;
+    localStorage.setItem("dob_fm_cb",v.b);
+    const rid="f"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+    const l=getLog(d); l.c[rid]={...v,st:"wait"}; putLog(d,l); render(); sendC(d,rid,v); closeModal();
+  };
+}
+</script>
+</body>
+</html>
