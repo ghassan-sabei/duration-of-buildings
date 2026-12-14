@@ -646,8 +646,11 @@ $("codeNew").onclick=async ()=>{
   try{
     if(await projectExists(code)){ $("codeErr").textContent="هذا الرمز مستعمل لمشروع ثاني. للدخول عليه اضغط انضمام، أو اختر رمز جديد."; return; }
     // البيانات القديمة (قبل نظام الرمز) تنتقل للمشروع الجديد
-    const old=await withNet(FB.getDocsFromServer(FB.query(collection(db,"settings"),FB.limit(1))));
-    const oldSet=old.docs.find(d=>d.id==="app");
+    let oldSet=null;
+    try{
+      const old=await withNet(FB.getDocsFromServer(FB.query(collection(db,"settings"),FB.limit(1))));
+      oldSet=old.docs.find(d=>d.id==="app");
+    }catch(e){ if(!(e && e.code==="permission-denied")) throw e; } // بعد قواعد الأمان: ما في بيانات قديمة تنقرأ
     if(oldSet && !oldSet.data().migratedTo && confirm("توجد بيانات مسجلة من قبل (العمال والدوام والمقاولين). تريد تنقلها لهذا المشروع؟")){
       $("codeErr").textContent="جارِ نقل البيانات...";
       await migrateLegacy(code,oldSet.data());
