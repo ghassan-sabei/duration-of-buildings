@@ -212,7 +212,6 @@ function tfWire(root){ root.querySelectorAll(".tf:not([data-w])").forEach(box=>{
 function setTF(id,val){ const inp=$(id); if(!inp) return; inp.value=val; tfSync(inp.closest(".tf")); }
 document.querySelectorAll(".tfslot").forEach(sl=>{ sl.outerHTML=tfHTML(sl.dataset.id,""); });
 tfWire(document);
-function hrsText(a,b){ const m=toMin(b)-toMin(a); if(!(m>0)) return ""; const h=Math.round(m/6)/10; return h+" ساعة"; }
 
 /* ---------- الربط بالمشروع وطلب الموافقة ---------- */
 const K_CODE="dob_fm_code", K_NAME="dob_fm_name";
@@ -370,12 +369,9 @@ function openW(wid){
       <div><label>خروج</label>${tfHTML("eOut",D.out)}</div>
       <div class="span2"><label>البناية</label><select id="eB">${buildings.map(b=>`<option value="${b.id}" ${b.id===D.b?"selected":""}>${esc(b.name)}</option>`).join("")}</select></div>
     </div>
-    <p class="muted" id="eH" style="text-align:center"></p>
     <div class="err" id="eErr"></div>
     <div class="actions"><button class="btn ok" id="eSave">تسجيل حاضر</button><button class="btn sec" id="eNo">إلغاء</button></div>`);
   tfWire(m);
-  const upd=()=>{ m.querySelector("#eH").textContent=hrsText(m.querySelector("#eIn").value,m.querySelector("#eOut").value); };
-  m.querySelector("#eIn").onchange=upd; m.querySelector("#eOut").onchange=upd; upd();
   m.querySelector("#eNo").onclick=closeModal;
   m.querySelector("#eSave").onclick=()=>{
     const v={in:m.querySelector("#eIn").value,out:m.querySelector("#eOut").value,b:m.querySelector("#eB").value};
