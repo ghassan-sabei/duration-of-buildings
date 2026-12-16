@@ -1751,11 +1751,11 @@ function repDaily(d){
   });
   if(!ws.length) h+=`<tr><td colspan="10" class="abs">لا يوجد دوام بهذا اليوم</td></tr>`;
   const S=sumEntries(ws.map(w=>E[w.id]));
-  h+=`<tr class="tot"><td colspan="10">عدد الحاضرين ${S.pres} · أيام كاملة ${S.days} · عدد الساعات ${fmtH(S.hrs)} · أوفر تايم ${fmtH(S.ot)}${tDed?` · مجموع الخصم ${fmtDL(tDed)}`:""}</td></tr></table>`;
+  h+=`<tr class="tot"><td colspan="10">عدد الحاضرين ${S.pres}${tDed?` · مجموع الخصم ${fmtDL(tDed)}`:""}</td></tr></table>`;
   // حسب البناية لهذا اليوم
-  h+=`<table style="margin-top:8px"><tr><th>البناية</th><th>عدد العمال</th><th>أيام كاملة</th><th>عدد الساعات</th><th>أوفر تايم</th></tr>`;
+  h+=`<table style="margin-top:8px"><tr><th>البناية</th><th>عدد العمال</th></tr>`;
   buildings.forEach(b=>{ const l=ws.map(w=>E[w.id]).filter(e=>present(e)&&e.b===b.id); const s2=sumEntries(l);
-    h+=`<tr><td>${esc(b.name)}</td><td>${s2.pres}</td><td>${s2.days}</td><td>${fmtH(s2.hrs)}</td><td>${fmtH(s2.ot)}</td></tr>`; });
+    h+=`<tr><td>${esc(b.name)}</td><td>${s2.pres}</td></tr>`; });
   h+=`</table><div class="sign"><div>توقيع المشرف</div><div>توقيع الإدارة</div></div></div>`;
   return h;
 }
