@@ -544,6 +544,7 @@ function startProject(){
     // (ما نعتمد على رد السيرفر إذا هالجهاز لسه كاتب نفسه وما تأكد، لأن الرد ممكن يوصل قبل الكتابة)
     if(!isAdmin && me.admin && fromServer && (adminConfirmed || !adminWritten)){ adminConfirmed=false; upsertProj(PROJ,{admin:false}); clearHash(); }
     if(isAdmin && (!was || secretDenied)) watchSecret();
+    if(isAdmin) autoNumber();
     decide();
   }, ()=>{ isAdmin=false; adminLoaded=true; decide(); });
   watchSecret();
@@ -942,10 +943,12 @@ function enterApp(){
   onSnapshot(col("trades"), s=>{
     trades = s.docs.map(d=>({id:d.id,...d.data()}))
       .sort((a,b)=>(a.name||"").localeCompare(b.name||"","ar"));
+    if(!s.metadata.fromCache){ tradesReady=true; autoNumber(); }
     renderWorkers(); refreshOpenTradesModal(); renderAttend(); renderReport();
   });
   onSnapshot(col("workers"), s=>{
     workers = s.docs.map(d=>({id:d.id,...d.data()}));
+    if(!s.metadata.fromCache){ workersReady=true; autoNumber(); }
     renderWorkers(); refreshOpenTradesModal(); renderAttend(); fillWorkerSelect(); renderReport();
   });
   onSnapshot(col("contractors"), s=>{
@@ -1141,7 +1144,7 @@ function renderAttend(){
   let html="";
   order.forEach(k=>{
     const g=groups[k]; if(!g) return;
-    g.sort((a,b)=>(a.name||"").localeCompare(b.name||"","ar"));
+    g.sort(wCmp);
     const gp=g.filter(w=>present(E[w.id])).length;
     html+=`<div class="group"><div class="group-h"><span>${esc(k==="__none"?"بدون مهنة":tradeName(k))}</span><span class="count">${gp}/${g.length}</span></div><div class="list">`;
     g.forEach(w=>{
@@ -1481,7 +1484,7 @@ function rParams(){
 }
 function fillWorkerSelect(){
   const v=$("rWorker").value;
-  const ws=[...workers].sort((a,b)=>(a.name||"").localeCompare(b.name||"","ar"));
+  const ws=[...workers].sort(wCmp);
   $("rWorker").innerHTML=ws.map(w=>`<option value="${w.id}">${esc(w.name)}${w.active===false?" (متوقف)":""}</option>`).join("");
   if(v && ws.some(w=>w.id===v)) $("rWorker").value=v;
 }
@@ -1627,10 +1630,28 @@ function sumEntries(list){ // list of entries
   list.forEach(e=>{ if(!present(e)) return; const c=calc(e); if(c.err) return; pres++; days+=c.day; hrs+=c.hrs; ot+=c.ot; });
   return {days,hrs,ot,pres};
 }
+// ترتيب العمال: حسب رقم العامل الثابت، وبعدين الاسم
+function wNum(w){ const n=Number(w&&w.num); return Number.isFinite(n)&&n>0?n:Infinity; }
+function wCmp(a,b){ return wNum(a)-wNum(b) || (a.name||"").localeCompare(b.name||"","ar"); }
+function nextNum(){ return workers.reduce((m,w)=>wNum(w)<Infinity?Math.max(m,wNum(w)):m,0)+1; }
+function numCell(w,i){ return wNum(w)<Infinity ? wNum(w) : i; }
+// مرة وحدة: العمال اللي ما إلهم رقم ياخدوا أرقام بنفس ترتيبهم الحالي
+let numbering=false, tradesReady=false, workersReady=false;
+function autoNumber(){
+  if(numbering || !tradesReady || !workersReady || !isAdmin || !workers.length) return;
+  const miss=workers.filter(w=>wNum(w)===Infinity); if(!miss.length) return;
+  numbering=true;
+  const order=[...trades.map(t=>t.id),"__none"], key=w=>trades.some(t=>t.id===w.tradeId)?w.tradeId:"__none";
+  const byOld=(a,b)=>(a.active===false)-(b.active===false) || order.indexOf(key(a))-order.indexOf(key(b)) || (a.name||"").localeCompare(b.name||"","ar");
+  let n=nextNum();
+  const b=FB.writeBatch(db);
+  [...miss].sort(byOld).forEach(w=>b.update(dref("workers",w.id),{num:n++}));
+  b.commit().catch(()=>{}).finally(()=>{ numbering=false; });
+}
 function groupByTrade(ws){
   const order=[...trades.map(t=>t.id),"__none"], g={};
   ws.forEach(w=>{ const k=trades.some(t=>t.id===w.tradeId)?w.tradeId:"__none"; (g[k] ||= []).push(w); });
-  return order.filter(k=>g[k]).map(k=>({name:k==="__none"?"بدون مهنة":tradeName(k), ws:g[k].sort((a,b)=>(a.name||"").localeCompare(b.name||"","ar"))}));
+  return order.filter(k=>g[k]).map(k=>({name:k==="__none"?"بدون مهنة":tradeName(k), ws:g[k].sort(wCmp)}));
 }
 function HEADF(){ return projectName ? `<h2>${esc(projectName)}</h2><div class="sub" style="margin-bottom:2px">دوام العمال</div>` : `<h2>دوام عمال البنايات</h2>`; }
 function repRes(c){ if(c.err) return c.err==='وقت ناقص'?c.err:c.err; return c.day? 'دوام' : fmtH(c.hrs)+' ساعة'; }
@@ -1723,9 +1744,9 @@ function repDaily(d){
     h+=`<tr class="grp"><td colspan="10">${esc(g.name)} (${g.ws.length})</td></tr>`;
     g.ws.forEach(w=>{
       const e=E[w.id], x=dedOf(day,w.id); i++; if(x) tDed+=x.a;
-      if(!present(e)){ h+=`<tr><td>${i}</td><td class="n">${esc(w.name)}</td><td class="abs" colspan="6">غائب</td><td>${dedCell(x)}</td><td class="sig"></td></tr>`; return; }
+      if(!present(e)){ h+=`<tr><td>${numCell(w,i)}</td><td class="n">${esc(w.name)}</td><td class="abs" colspan="6">غائب</td><td>${dedCell(x)}</td><td class="sig"></td></tr>`; return; }
       const c=calc(e);
-      h+=`<tr><td>${i}</td><td class="n">${esc(w.name)}</td><td>${fmtT(e.in)}</td><td>${fmtT(e.out)}</td><td>${(c.err||c.day)?"":fmtH(c.total)}</td><td>${repRes(c)}</td><td>${otCell(c)}</td><td>${esc(bName(e.b))}</td><td>${dedCell(x)}</td><td class="sig"></td></tr>`;
+      h+=`<tr><td>${numCell(w,i)}</td><td class="n">${esc(w.name)}</td><td>${fmtT(e.in)}</td><td>${fmtT(e.out)}</td><td>${(c.err||c.day)?"":fmtH(c.total)}</td><td>${repRes(c)}</td><td>${otCell(c)}</td><td>${esc(bName(e.b))}</td><td>${dedCell(x)}</td><td class="sig"></td></tr>`;
     });
   });
   if(!ws.length) h+=`<tr><td colspan="10" class="abs">لا يوجد دوام بهذا اليوم</td></tr>`;
@@ -1751,7 +1772,7 @@ function repMonthly(ym){
     h+=`<tr class="grp"><td colspan="8">${esc(g.name)}</td></tr>`;
     g.ws.forEach(w=>{ i++; const me=monthEntries(ym,w.id), S=sumEntries(me.map(x=>x.e)), dd=dedSum(me);
       T.pres+=S.pres; T.days+=S.days; T.hrs+=S.hrs; T.ot+=S.ot; T.ded+=dd;
-      h+=`<tr class="click" data-w="${w.id}"><td>${i}</td><td class="n">${esc(w.name)}</td><td>${S.pres}</td><td>${S.days}</td><td>${fmtH(S.hrs)}</td><td>${fmtH(S.ot)}</td><td>${dd?fmtDL(dd):""}</td><td class="sig"></td></tr>`; });
+      h+=`<tr class="click" data-w="${w.id}"><td>${numCell(w,i)}</td><td class="n">${esc(w.name)}</td><td>${S.pres}</td><td>${S.days}</td><td>${fmtH(S.hrs)}</td><td>${fmtH(S.ot)}</td><td>${dd?fmtDL(dd):""}</td><td class="sig"></td></tr>`; });
   });
   if(!ws.length) h+=`<tr><td colspan="8" class="abs">لا يوجد دوام بهذه الفترة</td></tr>`;
   h+=`<tr class="tot"><td colspan="2">المجموع</td><td>${T.pres}</td><td>${T.days}</td><td>${fmtH(T.hrs)}</td><td>${fmtH(T.ot)}</td><td>${T.ded?fmtDL(T.ded):""}</td><td></td></tr></table>
@@ -1800,7 +1821,7 @@ function repBuilding(ym){
     groupByTrade(ws).forEach(g=>{
       h+=`<tr class="grp"><td colspan="6">${esc(g.name)}</td></tr>`;
       g.ws.forEach(w=>{ i++; const S=sumEntries(monthEntries(ym,w.id).map(x=>x.e).filter(e=>present(e)&&e.b===b.id));
-        h+=`<tr><td>${i}</td><td class="n">${esc(w.name)}</td><td>${S.pres}</td><td>${S.days}</td><td>${fmtH(S.hrs)}</td><td>${fmtH(S.ot)}</td></tr>`; });
+        h+=`<tr><td>${numCell(w,i)}</td><td class="n">${esc(w.name)}</td><td>${S.pres}</td><td>${S.days}</td><td>${fmtH(S.hrs)}</td><td>${fmtH(S.ot)}</td></tr>`; });
     });
     h+=`</table>`;
   });
@@ -1847,9 +1868,9 @@ function renderWorkers(){
   let html="";
   order.forEach(k=>{
     const list=groups[k]; if(!list) return;
-    list.sort((a,b)=>(a.name||"").localeCompare(b.name||"","ar"));
+    list.sort(wCmp);
     html+=`<div class="group"><div class="group-h"><span>${esc(k==="__none"?"بدون مهنة":tradeName(k))}</span><span class="count">${list.length}</span></div><div class="list">`;
-    list.forEach((w,i)=>{ html+=`<div class="item" data-id="${w.id}"><span><span class="num">${i+1}</span>${esc(w.name)}</span><span class="muted">›</span></div>`; });
+    list.forEach((w,i)=>{ html+=`<div class="item" data-id="${w.id}"><span><span class="num">${numCell(w,i+1)}</span>${esc(w.name)}</span><span class="muted">›</span></div>`; });
     html+=`</div></div>`;
   });
   if(!html){
@@ -1861,7 +1882,7 @@ function renderWorkers(){
   }
   $("workersList").innerHTML=html;
 
-  const st = stopped.filter(match).sort((a,b)=>(a.name||"").localeCompare(b.name||"","ar"));
+  const st = stopped.filter(match).sort(wCmp);
   $("stoppedBox").classList.toggle("hidden",!st.length);
   $("stoppedTitle").textContent=`العمال المتوقفين (${st.length})`;
   $("stoppedList").innerHTML = st.length ? `<div class="list" style="border-top:1px solid var(--line);border-radius:10px">`+
@@ -1891,6 +1912,7 @@ function openWorker(w){
   const m=openModal(`
     <h3>${isNew?"إضافة عامل":"تعديل عامل"}</h3>
     <div class="field"><label>اسم العامل</label><input type="text" id="wName" value="${esc(w?.name||"")}"></div>
+    <div class="field"><label>الرقم (ترتيب العامل بالكشوفات)</label><input type="number" inputmode="numeric" min="1" id="wNum" value="${w ? (wNum(w)<Infinity?wNum(w):"") : nextNum()}"></div>
     <div class="field"><label>المهنة</label><select id="wTrade">${isNew?'<option value="">— اختر —</option>':""}${opts}</select></div>
     <div class="err" id="wErr"></div>
     <div class="actions">
@@ -1912,10 +1934,14 @@ function openWorker(w){
     const e=m.querySelector("#wErr");
     if(!name){ e.textContent="اكتب اسم العامل"; return; }
     if(!tradeId){ e.textContent="اختر المهنة"; return; }
+    const numV=m.querySelector("#wNum").value.trim(), num=numV===""?null:Math.floor(Number(numV));
+    if(numV!=="" && !(num>0)){ e.textContent="الرقم لازم يكون 1 أو أكثر"; return; }
+    const same=num && workers.find(x=>x.id!==w?.id && wNum(x)===num);
+    if(same && !confirm(`الرقم ${num} مستعمل لـ ${same.name}. تريد تحفظ على كل حال؟`)) return;
     const dup=workers.find(x=>x.id!==w?.id && norm(x.name)===name);
     if(dup && !confirm(`يوجد عامل بنفس الاسم (${dup.active===false?"متوقف":"فعّال"}). تريد تحفظ على كل حال؟`)) return;
-    if(isNew) addDoc(col("workers"),{name,tradeId,active:true,createdAt:serverTimestamp()});
-    else updateDoc(dref("workers",w.id),{name,tradeId,updatedAt:serverTimestamp()});
+    if(isNew) addDoc(col("workers"),{name,tradeId,num:num||nextNum(),active:true,createdAt:serverTimestamp()});
+    else updateDoc(dref("workers",w.id),{name,tradeId,num:num||null,updatedAt:serverTimestamp()});
     closeModal(); toast(isNew?"تمت الإضافة":"تم الحفظ");
   };
   m.querySelector("#wName").addEventListener("keydown",ev=>{ if(ev.key==="Enter") m.querySelector("#wSave").click(); });

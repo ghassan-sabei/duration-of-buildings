@@ -193,6 +193,7 @@ addEventListener("online",updateNet); addEventListener("offline",updateNet); set
 const DAYS=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
 function todayStr(){ const d=new Date(); return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10); }
 function fmtDate(d){ const [y,m,dd]=d.split("-"); return `${dd}/${m}/${y}`; }
+function wNum(w){ const n=Number(w&&w.num); return Number.isFinite(n)&&n>0?n:Infinity; }
 function toMin(t){ if(!t||!/^\d\d:\d\d$/.test(t)) return null; const [h,m]=t.split(":").map(Number); return h*60+m; }
 function fmtT(t){ const m=toMin(t); if(m==null) return ""; let h=Math.floor(m/60), mi=m%60; const p=h<12?"ص":"م"; h=h%12||12; return `${h}:${String(mi).padStart(2,"0")} ${p}`; }
 function tfHTML(id,val){
@@ -348,7 +349,7 @@ function renderW(d){
   list.forEach(w=>{ const k=trades.some(t=>t.id===w.tradeId)?w.tradeId:"__none"; (groups[k] ||= []).push(w); });
   let html="";
   order.forEach(k=>{ const g=groups[k]; if(!g) return;
-    g.sort((a,b)=>(a.name||"").localeCompare(b.name||"","ar"));
+    g.sort((a,b)=>wNum(a)-wNum(b)||(a.name||"").localeCompare(b.name||"","ar"));
     const tn=k==="__none"?"بدون مهنة":(trades.find(t=>t.id===k)?.name||"");
     html+=`<div class="group"><div class="group-h"><span>${esc(tn)}</span><span class="count">${g.filter(w=>L[w.id]&&L[w.id].st!=="no").length}/${g.length}</span></div><div class="list">`;
     g.forEach(w=>{ const e=L[w.id], st=e?e.st:"";
