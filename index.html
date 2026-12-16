@@ -1633,7 +1633,8 @@ function sumEntries(list){ // list of entries
 // ترتيب العمال: حسب رقم العامل الثابت، وبعدين الاسم
 function wNum(w){ const n=Number(w&&w.num); return Number.isFinite(n)&&n>0?n:Infinity; }
 function wCmp(a,b){ return wNum(a)-wNum(b) || (a.name||"").localeCompare(b.name||"","ar"); }
-function nextNum(){ return workers.reduce((m,w)=>wNum(w)<Infinity?Math.max(m,wNum(w)):m,0)+1; }
+// الرقم اللي بعد آخر رقم بنفس المهنة
+function nextNum(tradeId){ return workers.filter(w=>(w.tradeId||"")===(tradeId||"")).reduce((m,w)=>wNum(w)<Infinity?Math.max(m,wNum(w)):m,0)+1; }
 function numCell(w,i){ return wNum(w)<Infinity ? wNum(w) : i; }
 // مرة وحدة: العمال اللي ما إلهم رقم ياخدوا أرقام بنفس ترتيبهم الحالي
 let numbering=false, tradesReady=false, workersReady=false;
@@ -1643,9 +1644,9 @@ function autoNumber(){
   numbering=true;
   const order=[...trades.map(t=>t.id),"__none"], key=w=>trades.some(t=>t.id===w.tradeId)?w.tradeId:"__none";
   const byOld=(a,b)=>(a.active===false)-(b.active===false) || order.indexOf(key(a))-order.indexOf(key(b)) || (a.name||"").localeCompare(b.name||"","ar");
-  let n=nextNum();
+  const nx={};
   const b=FB.writeBatch(db);
-  [...miss].sort(byOld).forEach(w=>b.update(dref("workers",w.id),{num:n++}));
+  [...miss].sort(byOld).forEach(w=>{ const t=w.tradeId||""; if(!(t in nx)) nx[t]=nextNum(t); b.update(dref("workers",w.id),{num:nx[t]++}); });
   b.commit().catch(()=>{}).finally(()=>{ numbering=false; });
 }
 function groupByTrade(ws){
@@ -1912,7 +1913,7 @@ function openWorker(w){
   const m=openModal(`
     <h3>${isNew?"إضافة عامل":"تعديل عامل"}</h3>
     <div class="field"><label>اسم العامل</label><input type="text" id="wName" value="${esc(w?.name||"")}"></div>
-    <div class="field"><label>الرقم (ترتيب العامل بالكشوفات)</label><input type="number" inputmode="numeric" min="1" id="wNum" value="${w ? (wNum(w)<Infinity?wNum(w):"") : nextNum()}"></div>
+    <div class="field"><label>الرقم (ترتيب العامل بالكشوفات)</label><input type="number" inputmode="numeric" min="1" id="wNum" value="${w ? (wNum(w)<Infinity?wNum(w):"") : ""}"></div>
     <div class="field"><label>المهنة</label><select id="wTrade">${isNew?'<option value="">— اختر —</option>':""}${opts}</select></div>
     <div class="err" id="wErr"></div>
     <div class="actions">
@@ -1928,6 +1929,10 @@ function openWorker(w){
     <p class="muted">الحذف يمسح العامل وكل أيام دوامه من الهاتف والسيرفر. إذا رجع للعمل تضيفه كعامل جديد.</p>`}
   `);
   setTimeout(()=>m.querySelector("#wName").focus(),50);
+  // عامل جديد: الرقم يتعبى تلقائياً حسب المهنة، إلا إذا انكتب باليد
+  let numTyped=false;
+  m.querySelector("#wNum").addEventListener("input",()=>{ numTyped=true; });
+  if(isNew) m.querySelector("#wTrade").addEventListener("change",()=>{ if(!numTyped) m.querySelector("#wNum").value=m.querySelector("#wTrade").value?nextNum(m.querySelector("#wTrade").value):""; });
   m.querySelector("#wCancel").onclick=closeModal;
   m.querySelector("#wSave").onclick=async ()=>{
     const name=norm(m.querySelector("#wName").value), tradeId=m.querySelector("#wTrade").value;
@@ -1936,11 +1941,11 @@ function openWorker(w){
     if(!tradeId){ e.textContent="اختر المهنة"; return; }
     const numV=m.querySelector("#wNum").value.trim(), num=numV===""?null:Math.floor(Number(numV));
     if(numV!=="" && !(num>0)){ e.textContent="الرقم لازم يكون 1 أو أكثر"; return; }
-    const same=num && workers.find(x=>x.id!==w?.id && wNum(x)===num);
+    const same=num && workers.find(x=>x.id!==w?.id && (x.tradeId||"")===tradeId && wNum(x)===num);
     if(same && !confirm(`الرقم ${num} مستعمل لـ ${same.name}. تريد تحفظ على كل حال؟`)) return;
     const dup=workers.find(x=>x.id!==w?.id && norm(x.name)===name);
     if(dup && !confirm(`يوجد عامل بنفس الاسم (${dup.active===false?"متوقف":"فعّال"}). تريد تحفظ على كل حال؟`)) return;
-    if(isNew) addDoc(col("workers"),{name,tradeId,num:num||nextNum(),active:true,createdAt:serverTimestamp()});
+    if(isNew) addDoc(col("workers"),{name,tradeId,num:num||nextNum(tradeId),active:true,createdAt:serverTimestamp()});
     else updateDoc(dref("workers",w.id),{name,tradeId,num:num||null,updatedAt:serverTimestamp()});
     closeModal(); toast(isNew?"تمت الإضافة":"تم الحفظ");
   };
