@@ -1738,20 +1738,20 @@ function repDaily(d){
   const ws=workers.filter(w=>present(E[w.id])||dedOf(day,w.id)); // الغائب ما يطلع بالكشف إلا إذا عليه خصم
   const dn=DAYS[new Date(d+"T12:00:00").getDay()];
   let h=`<div class="rep">${HEADF()}<div class="sub">الكشف اليومي — ${dn} ${fmtDate(d)}${day.locked?" — 🔒 مقفول":""}</div>
-    <table><tr><th>#</th><th>الاسم</th><th>دخول</th><th>خروج</th><th>ساعات</th><th>النتيجة</th><th>أوفر تايم</th><th>البناية</th><th>الخصم</th><th>التوقيع</th></tr>`;
+    <table><tr><th>#</th><th>الاسم</th><th>دخول</th><th>خروج</th><th>ساعات</th><th>النتيجة</th><th>أوفر تايم</th><th>البناية</th><th>الخصم</th></tr>`;
   let i=0, tDed=0;
   groupByTrade(ws).forEach(g=>{
-    h+=`<tr class="grp"><td colspan="10">${esc(g.name)} (${g.ws.length})</td></tr>`;
+    h+=`<tr class="grp"><td colspan="9">${esc(g.name)} (${g.ws.length})</td></tr>`;
     g.ws.forEach(w=>{
       const e=E[w.id], x=dedOf(day,w.id); i++; if(x) tDed+=x.a;
-      if(!present(e)){ h+=`<tr><td>${numCell(w,i)}</td><td class="n">${esc(w.name)}</td><td class="abs" colspan="6">غائب</td><td>${dedCell(x)}</td><td class="sig"></td></tr>`; return; }
+      if(!present(e)){ h+=`<tr><td>${numCell(w,i)}</td><td class="n">${esc(w.name)}</td><td class="abs" colspan="6">غائب</td><td>${dedCell(x)}</td></tr>`; return; }
       const c=calc(e);
-      h+=`<tr><td>${numCell(w,i)}</td><td class="n">${esc(w.name)}</td><td>${fmtT(e.in)}</td><td>${fmtT(e.out)}</td><td>${(c.err||c.day)?"":fmtH(c.total)}</td><td>${repRes(c)}</td><td>${otCell(c)}</td><td>${esc(bName(e.b))}</td><td>${dedCell(x)}</td><td class="sig"></td></tr>`;
+      h+=`<tr><td>${numCell(w,i)}</td><td class="n">${esc(w.name)}</td><td>${fmtT(e.in)}</td><td>${fmtT(e.out)}</td><td>${(c.err||c.day)?"":fmtH(c.total)}</td><td>${repRes(c)}</td><td>${otCell(c)}</td><td>${esc(bName(e.b))}</td><td>${dedCell(x)}</td></tr>`;
     });
   });
-  if(!ws.length) h+=`<tr><td colspan="10" class="abs">لا يوجد دوام بهذا اليوم</td></tr>`;
+  if(!ws.length) h+=`<tr><td colspan="9" class="abs">لا يوجد دوام بهذا اليوم</td></tr>`;
   const S=sumEntries(ws.map(w=>E[w.id]));
-  h+=`<tr class="tot"><td colspan="10">عدد الحاضرين ${S.pres}${tDed?` · مجموع الخصم ${fmtDL(tDed)}`:""}</td></tr></table>`;
+  h+=`<tr class="tot"><td colspan="9">عدد الحاضرين ${S.pres}${tDed?` · مجموع الخصم ${fmtDL(tDed)}`:""}</td></tr></table>`;
   // حسب البناية لهذا اليوم
   h+=`<table style="margin-top:8px"><tr><th>البناية</th><th>عدد العمال</th></tr>`;
   buildings.forEach(b=>{ const l=ws.map(w=>E[w.id]).filter(e=>present(e)&&e.b===b.id); const s2=sumEntries(l);
