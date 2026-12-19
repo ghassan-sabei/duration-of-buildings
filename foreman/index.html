@@ -29,6 +29,7 @@
   .btn{border:0;border-radius:9px;padding:11px 16px;background:var(--pri);color:#fff;font-weight:600;cursor:pointer;white-space:nowrap}
   .btn.sec{background:#e8ecf2;color:var(--ink)}
   .btn.ok{background:var(--ok)}
+  .btn.bad{background:var(--bad)}
   .btn.sm{padding:7px 11px;font-size:14px}
   .btn:disabled{opacity:.5}
   .muted{color:var(--muted);font-size:14px}
@@ -69,6 +70,8 @@
   .st.ok{background:#dcf3e5;color:var(--ok)}
   .st.wait{background:#fff4d6;color:var(--warn)}
   .st.no{background:#fde2e1;color:var(--bad)}
+  .absb{background:#f3f5f9;color:var(--muted);border:0;border-radius:8px;padding:5px 10px;font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer;font-family:inherit}
+  .att .nm small.absr{color:var(--bad);font-weight:700}
   .cc{background:#fff;border:1px solid var(--line);border-radius:12px;margin-bottom:10px;overflow:hidden}
   .cc-h{display:flex;align-items:center;gap:10px;padding:10px 12px}
   .cc-h .nm{flex:1;font-weight:700}
@@ -269,7 +272,7 @@ function startProject(){
 }
 
 /* ---------- سجل هذا التلفون ----------
-   {w:{workerId:{in,out,b,st}}, c:{rowId:{cid,b,floor,flat,n,in,out,st}}} لكل يوم. st: wait / ok / no */
+   {w:{workerId:{in,out,b,st} أو {abs:true,st}}, c:{rowId:{cid,b,floor,flat,n,in,out,st}}} لكل يوم. st: wait / ok / no */
 function logKey(d){ return `dob_fm_log_${PROJ}_${d}`; }
 function getLog(d){ try{ return JSON.parse(localStorage.getItem(logKey(d)))||{w:{},c:{}}; }catch(e){ return {w:{},c:{}}; } }
 function putLog(d,l){ localStorage.setItem(logKey(d),JSON.stringify(l)); }
@@ -279,7 +282,8 @@ function errMsg(err){ return (err&&err.code==="permission-denied") ? "رفضه �
 // يرسل للسيرفر. نفس القيمة لو انرسلت مرتين ما تضر (السيرفر يعتبرها نفس التسجيل)
 function sendW(d,wid,v){
   const b=FB.writeBatch(db);
-  b.set(dref("days",d),{entries:{[wid]:{in:v.in,out:v.out,b:v.b}},date:d},{merge:true});
+  // الغائب ينحفظ "abs" (نفس البرنامج الرئيسي)
+  b.set(dref("days",d),{entries:{[wid]:v.abs?"abs":{in:v.in,out:v.out,b:v.b}},date:d},{merge:true});
   b.commit().then(()=>setSt(d,"w",wid,"ok")).catch(err=>setSt(d,"w",wid,"no",errMsg(err)));
 }
 function sendC(d,rid,v){
@@ -354,11 +358,18 @@ function renderW(d){
     html+=`<div class="group"><div class="group-h"><span>${esc(tn)}</span><span class="count">${g.filter(w=>L[w.id]&&L[w.id].st!=="no").length}/${g.length}</span></div><div class="list">`;
     g.forEach(w=>{ const e=L[w.id], st=e?e.st:"";
       html+=`<div class="att ${st}" data-w="${w.id}"><div class="chk">${st==="ok"?"✓":st==="wait"?"⏳":st==="no"?"✗":""}</div>
-        <div class="nm">${esc(w.name)}${e?`<small>${fmtT(e.in)} – ${fmtT(e.out)} · ${esc(bName(e.b))}${e.msg?` · ${esc(e.msg)}`:""}</small>`:""}</div>
-        ${e?`<span class="st ${st}">${ST[st]}</span>`:""}</div>`; });
+        <div class="nm">${esc(w.name)}${e?(e.abs?`<small class="absr">غائب${e.msg?` · ${esc(e.msg)}`:""}</small>`:`<small>${fmtT(e.in)} – ${fmtT(e.out)} · ${esc(bName(e.b))}${e.msg?` · ${esc(e.msg)}`:""}</small>`):""}</div>
+        ${e?`<span class="st ${st}">${ST[st]}</span>`:""}${(!e||st==="no")?`<button class="absb" data-abs="${w.id}">غائب</button>`:""}</div>`; });
     html+=`</div></div>`; });
   $("wList").innerHTML=html;
   $("wList").querySelectorAll("[data-w]").forEach(el=>el.onclick=()=>openW(el.dataset.w));
+  $("wList").querySelectorAll("[data-abs]").forEach(el=>el.onclick=ev=>{ ev.stopPropagation(); absW(el.dataset.abs); });
+}
+function absW(wid){
+  const d=todayStr(), e=getLog(d).w[wid], w=workers.find(x=>x.id===wid); if(!w) return;
+  if(e && e.st!=="no"){ toast("انسجل. للتصليح اتصل بالإدارة"); return; }
+  if(!confirm(`تسجيل ${w.name} غائب اليوم\nالتسجيل نهائي. متأكد؟`)) return;
+  recW(d,wid,{abs:true});
 }
 function openW(wid){
   const d=todayStr(), e=getLog(d).w[wid], w=workers.find(x=>x.id===wid); if(!w) return;
@@ -371,9 +382,11 @@ function openW(wid){
       <div class="span2"><label>البناية</label><select id="eB">${buildings.map(b=>`<option value="${b.id}" ${b.id===D.b?"selected":""}>${esc(b.name)}</option>`).join("")}</select></div>
     </div>
     <div class="err" id="eErr"></div>
-    <div class="actions"><button class="btn ok" id="eSave">تسجيل حاضر</button><button class="btn sec" id="eNo">إلغاء</button></div>`);
+    <div class="actions"><button class="btn ok" id="eSave">تسجيل حاضر</button><button class="btn sec" id="eNo">إلغاء</button></div>
+    <div class="actions" style="margin-top:10px"><button class="btn bad" id="eAbs">غائب</button></div>`);
   tfWire(m);
   m.querySelector("#eNo").onclick=closeModal;
+  m.querySelector("#eAbs").onclick=()=>{ closeModal(); absW(wid); };
   m.querySelector("#eSave").onclick=()=>{
     const v={in:m.querySelector("#eIn").value,out:m.querySelector("#eOut").value,b:m.querySelector("#eB").value};
     if(!(toMin(v.out)>toMin(v.in))){ m.querySelector("#eErr").textContent="الخروج لازم يكون بعد الدخول"; return; }
