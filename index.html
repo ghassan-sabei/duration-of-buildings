@@ -117,7 +117,10 @@
   .lockbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;padding:9px 12px;border-radius:9px;background:#f3f5f9}
   .lockbar.locked{background:#fde2e1;color:var(--bad);font-weight:600}
   .lockbar.open{background:#fff4d6;color:var(--warn);font-weight:600}
-  .att.ro .chk,.att.ro .nm,.att.ro .res{cursor:default}
+  .att.ro .chk,.att.ro .nm,.att.ro .res,.att.ro .absb{cursor:default}
+  .absb{background:#f3f5f9;color:var(--muted);border-radius:8px;padding:3px 8px;font-size:12px;font-weight:600;white-space:nowrap;cursor:pointer}
+  .absb.on{background:var(--bad);color:#fff;font-weight:700}
+  .att.ab .nm{color:var(--bad)}
   .rform{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .rform .full{grid-column:1/-1}
   .rform label{font-size:12px;color:var(--muted);display:block;margin-bottom:3px}
@@ -133,6 +136,8 @@
   .rep tr.grp td{background:#f3f5f9;font-weight:700;text-align:right}
   .rep tr.tot td{background:#eef1f6;font-weight:700}
   .rep td.abs{color:#999}
+  .rep td.absd{color:#c62828;font-weight:700}
+  .rep td.nrec{color:#aaa;font-style:italic}
   .rep td.sig{min-width:70px}
   .rep .sign{display:flex;justify-content:space-around;margin-top:28px;font-size:14px}
   .rep .sign div{border-top:1px solid #333;padding-top:4px;min-width:140px;text-align:center}
@@ -1104,12 +1109,15 @@ function saveDefs(){
 }
 ["defIn","defOut","defB"].forEach(id=>$(id).addEventListener("change",saveDefs));
 
-function setEntry(wid,val){ // val=null يعني غائب
+// حالة العامل باليوم: حاضر {in,out,b}، غائب "abs"، ما انسجل (ما إله شي أو null)
+const ABS="abs";
+function setEntry(wid,val){ // val=null يعني ما انسجل، ABS يعني غائب
   if(!canEdit()){ toast("اليوم مقفول"); return; }
   dayData.entries[wid]=val; renderAttend();
   setDoc(dref("days",curDate),{entries:{[wid]:val}, date:curDate},{merge:true});
 }
-function present(e){ return e && e.in; }
+function present(e){ return !!(e && typeof e==="object" && e.in); }
+function absent(e){ return e===ABS; }
 
 function renderAttend(){
   if(!curDate || !$("attList")) return;
@@ -1128,11 +1136,13 @@ function renderAttend(){
 
   const E=dayData.entries||{};
   // العمال الفعّالين + أي متوقف عنده دوام بهذا اليوم
-  const list=workers.filter(w=>w.active!==false || present(E[w.id]) || dedOf(dayData,w.id));
-  let nP=0,nDay=0,hrs=0,ot=0;
-  list.forEach(w=>{ const e=E[w.id]; if(!present(e)) return; nP++; const c=calc(e); if(c.err) return; nDay+=c.day; hrs+=c.hrs; ot+=c.ot; });
+  const list=workers.filter(w=>w.active!==false || present(E[w.id]) || absent(E[w.id]) || dedOf(dayData,w.id));
+  let nP=0,nA=0,nN=0,nDay=0,hrs=0,ot=0;
+  list.forEach(w=>{ const e=E[w.id]; if(absent(e)){ nA++; return; } if(!present(e)){ nN++; return; } nP++; const c=calc(e); if(c.err) return; nDay+=c.day; hrs+=c.hrs; ot+=c.ot; });
   $("dStats").innerHTML=
     `<div class="stat"><b>${nP}/${list.length}</b><span>حاضر</span></div>`+
+    `<div class="stat"><b>${nA}</b><span>غائب</span></div>`+
+    `<div class="stat"><b>${nN}</b><span>ما انسجل</span></div>`+
     `<div class="stat"><b>${nDay}</b><span>يوم كامل</span></div>`+
     `<div class="stat"><b>${fmtH(hrs)}</b><span>عدد الساعات</span></div>`+
     `<div class="stat"><b>${fmtH(ot)}</b><span>أوفر تايم</span></div>`;
@@ -1148,7 +1158,7 @@ function renderAttend(){
     const gp=g.filter(w=>present(E[w.id])).length;
     html+=`<div class="group"><div class="group-h"><span>${esc(k==="__none"?"بدون مهنة":tradeName(k))}</span><span class="count">${gp}/${g.length}</span></div><div class="list">`;
     g.forEach(w=>{
-      const e=E[w.id], on=present(e);
+      const e=E[w.id], on=present(e), ab=absent(e);
       let sub="", res="";
       if(on){
         const r=resText(calc(e));
@@ -1158,8 +1168,8 @@ function renderAttend(){
       }
       const dw=dedOf(dayData,w.id);
       if(dw) sub+=`<small class="dedr">➖ خصم ${fmtD(dw.a)}${dw.r?" · "+esc(dw.r):""}</small>`;
-      html+=`<div class="att ${on?"on":""} ${ed?"":"ro"}"><div class="chk" data-tog="${w.id}">${on?"✓":""}</div>
-        <div class="nm" data-edit="${w.id}">${esc(w.name)}${w.active===false?' <span class="tag">متوقف</span>':""}${sub}</div>${res}<span class="ded ${dw?"":"add"}" data-ded="${w.id}">${dw?"➖ "+fmtD(dw.a):"➖ خصم"}</span></div>`;
+      html+=`<div class="att ${on?"on":""} ${ab?"ab":""} ${ed?"":"ro"}"><div class="chk" data-tog="${w.id}">${on?"✓":""}</div>
+        <div class="nm" data-edit="${w.id}">${esc(w.name)}${w.active===false?' <span class="tag">متوقف</span>':""}${sub}</div>${res}<span class="absb ${ab?"on":""}" data-abs="${w.id}">غائب</span><span class="ded ${dw?"":"add"}" data-ded="${w.id}">${dw?"➖ "+fmtD(dw.a):"➖ خصم"}</span></div>`;
     });
     html+=`</div></div>`;
   });
@@ -1171,14 +1181,18 @@ function renderAttend(){
     if(present(e)) setEntry(id,null);
     else { const D=curDefs(); setEntry(id,{in:D.in,out:D.out,b:D.b}); }
   });
+  $("attList").querySelectorAll("[data-abs]").forEach(el=>el.onclick=()=>{
+    const id=el.dataset.abs;
+    setEntry(id, absent(E[id]) ? null : ABS); // ضغطة ثانية ترجعه ما انسجل
+  });
   $("attList").querySelectorAll("[data-edit]").forEach(el=>el.onclick=()=>openEntry(el.dataset.edit));
 }
 
 $("allPresent").onclick=()=>{
   if(!canEdit()) return;
   const E=dayData.entries||{}, D=curDefs();
-  const todo=workers.filter(w=>w.active!==false && !present(E[w.id]));
-  if(!todo.length){ toast("الكل حاضر"); return; }
+  const todo=workers.filter(w=>w.active!==false && !present(E[w.id]) && !absent(E[w.id])); // الغائب يبقى غائب
+  if(!todo.length){ toast("الكل مسجّل"); return; }
   if(!confirm(`تأشير ${todo.length} عامل حاضر بوقت ${fmtT(D.in)} – ${fmtT(D.out)}؟`)) return;
   const upd={}; todo.forEach(w=>{ upd[w.id]={in:D.in,out:D.out,b:D.b}; dayData.entries[w.id]=upd[w.id]; });
   renderAttend();
@@ -1197,7 +1211,7 @@ $("applyDefs").onclick=()=>{
 
 function openEntry(wid){
   const w=workers.find(x=>x.id===wid); if(!w) return;
-  const D=curDefs(), e=dayData.entries[wid]||{in:D.in,out:D.out,b:D.b}, was=present(dayData.entries[wid]);
+  const D=curDefs(), cur=dayData.entries[wid], was=present(cur), e=was?cur:{in:D.in,out:D.out,b:D.b};
   const m=openModal(`
     <h3>${esc(w.name)} <span class="muted">— ${esc(tradeName(w.tradeId))}</span></h3>
     <div class="defs" style="grid-template-columns:1fr 1fr">
@@ -1211,7 +1225,7 @@ function openEntry(wid){
       <button class="btn ok" id="eSave">حفظ</button>
       <button class="btn sec" id="eCancel">إلغاء</button>
     </div>
-    ${was?`<div class="actions" style="margin-top:10px"><button class="btn bad" id="eAbs">غائب (مسح الدوام)</button></div>`:""}
+    ${absent(cur)?"":`<div class="actions" style="margin-top:10px"><button class="btn bad" id="eAbs">${was?"غائب (مسح الدوام)":"غائب"}</button></div>`}
   `);
   const upd=()=>{ const c=calc({in:m.querySelector("#eIn").value,out:m.querySelector("#eOut").value}); const r=resText(c);
     m.querySelector("#eCalc").textContent = c.err? r.t : (c.day? `${fmtH(c.total)} ساعة ← دوام`+(c.ot>0?` + أوفر تايم ${fmtH(c.ot)} ساعة`:"") : `${fmtH(c.total)} ساعة ← أقل من 9، تنحسب ساعات`); };
@@ -1223,7 +1237,7 @@ function openEntry(wid){
     const c=calc(v); if(c.err){ toast(c.err); return; }
     setEntry(wid,v); closeModal();
   };
-  const ab=m.querySelector("#eAbs"); if(ab) ab.onclick=()=>{ setEntry(wid,null); closeModal(); };
+  const ab=m.querySelector("#eAbs"); if(ab) ab.onclick=()=>{ setEntry(wid,ABS); closeModal(); };
 }
 
 /* ---------- قفل الأيام ---------- */
@@ -1736,7 +1750,9 @@ function repCContr(ym,cid){
 
 function repDaily(d){
   const day=rDays[d]||{}, E=day.entries||{};
-  const ws=workers.filter(w=>present(E[w.id])||dedOf(day,w.id)); // الغائب ما يطلع بالكشف إلا إذا عليه خصم
+  // الحاضر والغائب ومن عليه خصم، وإذا اليوم فيه تسجيل: العمال الفعّالين اللي ما انسجلوا كمان
+  const rec=workers.some(w=>present(E[w.id])||absent(E[w.id]));
+  const ws=workers.filter(w=>present(E[w.id])||absent(E[w.id])||dedOf(day,w.id)||(rec&&w.active!==false));
   const dn=DAYS[new Date(d+"T12:00:00").getDay()];
   let h=`<div class="rep">${HEADF()}<div class="sub">الكشف اليومي — ${dn} ${fmtDate(d)}${day.locked?" — 🔒 مقفول":""}</div>
     <table><tr><th>#</th><th>الاسم</th><th>دخول</th><th>خروج</th><th>ساعات</th><th>النتيجة</th><th>أوفر تايم</th><th>البناية</th><th>الخصم</th></tr>`;
@@ -1745,14 +1761,15 @@ function repDaily(d){
     h+=`<tr class="grp"><td colspan="9">${esc(g.name)} (${g.ws.length})</td></tr>`;
     g.ws.forEach(w=>{
       const e=E[w.id], x=dedOf(day,w.id); i++; if(x) tDed+=x.a;
-      if(!present(e)){ h+=`<tr><td>${numCell(w,i)}</td><td class="n">${esc(w.name)}</td><td class="abs" colspan="6">غائب</td><td>${dedCell(x)}</td></tr>`; return; }
+      if(!present(e)){ h+=`<tr><td>${numCell(w,i)}</td><td class="n">${esc(w.name)}</td>${absent(e)?`<td class="absd" colspan="6">غائب</td>`:`<td class="nrec" colspan="6">ما مسجّل</td>`}<td>${dedCell(x)}</td></tr>`; return; }
       const c=calc(e);
       h+=`<tr><td>${numCell(w,i)}</td><td class="n">${esc(w.name)}</td><td>${fmtT(e.in)}</td><td>${fmtT(e.out)}</td><td>${(c.err||c.day)?"":fmtH(c.total)}</td><td>${repRes(c)}</td><td>${otCell(c)}</td><td>${esc(bName(e.b))}</td><td>${dedCell(x)}</td></tr>`;
     });
   });
   if(!ws.length) h+=`<tr><td colspan="9" class="abs">لا يوجد دوام بهذا اليوم</td></tr>`;
   const S=sumEntries(ws.map(w=>E[w.id]));
-  h+=`<tr class="tot"><td colspan="9">عدد الحاضرين ${S.pres}${tDed?` · مجموع الخصم ${fmtDL(tDed)}`:""}</td></tr></table>`;
+  const nAb=ws.filter(w=>absent(E[w.id])).length, nNr=ws.filter(w=>!present(E[w.id])&&!absent(E[w.id])).length;
+  h+=`<tr class="tot"><td colspan="9">عدد الحاضرين ${S.pres} · عدد الغائبين ${nAb}${nNr?` · ما مسجّل ${nNr}`:""}${tDed?` · مجموع الخصم ${fmtDL(tDed)}`:""}</td></tr></table>`;
   // حسب البناية لهذا اليوم
   h+=`<table style="margin-top:8px"><tr><th>البناية</th><th>عدد العمال</th></tr>`;
   buildings.forEach(b=>{ const l=ws.map(w=>E[w.id]).filter(e=>present(e)&&e.b===b.id); const s2=sumEntries(l);
@@ -1763,20 +1780,21 @@ function repDaily(d){
 
 function monthEntries(ym,wid){ return monthDays(ym).map(d=>({d,e:(rDays[d]?.entries||{})[wid],x:dedOf(rDays[d],wid)})); }
 function dedSum(list){ return list.reduce((s,y)=>s+(y.x?y.x.a:0),0); }
+function absCount(list){ return list.filter(y=>absent(y.e)).length; }
 
 function repMonthly(ym){
-  const ws=workers.filter(w=>monthEntries(ym,w.id).some(x=>present(x.e)||x.x)); // اللي ما داوم بالفترة وما عليه خصم ما يطلع
+  const ws=workers.filter(w=>monthEntries(ym,w.id).some(x=>present(x.e)||absent(x.e)||x.x)); // اللي ما داوم ولا غاب بالفترة وما عليه خصم ما يطلع
   let h=`<div class="rep">${HEADF()}<div class="sub">ملخص العمال — ${monthName(ym)}</div>
-    <table><tr><th>#</th><th>الاسم</th><th>أيام الحضور</th><th>أيام كاملة</th><th>عدد الساعات</th><th>أوفر تايم</th><th>مجموع الخصم</th><th>التوقيع</th></tr>`;
-  let i=0, T={pres:0,days:0,hrs:0,ot:0,ded:0};
+    <table><tr><th>#</th><th>الاسم</th><th>أيام الحضور</th><th>أيام الغياب</th><th>أيام كاملة</th><th>عدد الساعات</th><th>أوفر تايم</th><th>مجموع الخصم</th><th>التوقيع</th></tr>`;
+  let i=0, T={pres:0,abs:0,days:0,hrs:0,ot:0,ded:0};
   groupByTrade(ws).forEach(g=>{
-    h+=`<tr class="grp"><td colspan="8">${esc(g.name)}</td></tr>`;
-    g.ws.forEach(w=>{ i++; const me=monthEntries(ym,w.id), S=sumEntries(me.map(x=>x.e)), dd=dedSum(me);
-      T.pres+=S.pres; T.days+=S.days; T.hrs+=S.hrs; T.ot+=S.ot; T.ded+=dd;
-      h+=`<tr class="click" data-w="${w.id}"><td>${numCell(w,i)}</td><td class="n">${esc(w.name)}</td><td>${S.pres}</td><td>${S.days}</td><td>${fmtH(S.hrs)}</td><td>${fmtH(S.ot)}</td><td>${dd?fmtDL(dd):""}</td><td class="sig"></td></tr>`; });
+    h+=`<tr class="grp"><td colspan="9">${esc(g.name)}</td></tr>`;
+    g.ws.forEach(w=>{ i++; const me=monthEntries(ym,w.id), S=sumEntries(me.map(x=>x.e)), dd=dedSum(me), na=absCount(me);
+      T.pres+=S.pres; T.abs+=na; T.days+=S.days; T.hrs+=S.hrs; T.ot+=S.ot; T.ded+=dd;
+      h+=`<tr class="click" data-w="${w.id}"><td>${numCell(w,i)}</td><td class="n">${esc(w.name)}</td><td>${S.pres}</td><td>${na||""}</td><td>${S.days}</td><td>${fmtH(S.hrs)}</td><td>${fmtH(S.ot)}</td><td>${dd?fmtDL(dd):""}</td><td class="sig"></td></tr>`; });
   });
-  if(!ws.length) h+=`<tr><td colspan="8" class="abs">لا يوجد دوام بهذه الفترة</td></tr>`;
-  h+=`<tr class="tot"><td colspan="2">المجموع</td><td>${T.pres}</td><td>${T.days}</td><td>${fmtH(T.hrs)}</td><td>${fmtH(T.ot)}</td><td>${T.ded?fmtDL(T.ded):""}</td><td></td></tr></table>
+  if(!ws.length) h+=`<tr><td colspan="9" class="abs">لا يوجد دوام بهذه الفترة</td></tr>`;
+  h+=`<tr class="tot"><td colspan="2">المجموع</td><td>${T.pres}</td><td>${T.abs}</td><td>${T.days}</td><td>${fmtH(T.hrs)}</td><td>${fmtH(T.ot)}</td><td>${T.ded?fmtDL(T.ded):""}</td><td></td></tr></table>
     <p class="muted" style="margin-top:6px">اضغط على أي عامل حتى تشوف كشفه يوم بيوم.</p>
     <div class="sign"><div>توقيع المشرف</div><div>توقيع الإدارة</div></div></div>`;
   return h;
@@ -1789,13 +1807,14 @@ function repWorker(ym,wid){
     <table><tr><th>التاريخ</th><th>اليوم</th><th>دخول</th><th>خروج</th><th>ساعات</th><th>النتيجة</th><th>أوفر تايم</th><th>البناية</th><th>الخصم</th></tr>`;
   rows.forEach(({d,e,x})=>{
     const dn=DAYS[new Date(d+"T12:00:00").getDay()];
-    if(!present(e)){ if(x) h+=`<tr><td>${fmtDate(d)}</td><td>${dn}</td><td class="abs" colspan="6">غائب</td><td>${dedCell(x)}</td></tr>`; return; } // الأيام بدون دوام وبدون خصم ما تنكتب
+    if(absent(e)){ h+=`<tr><td>${fmtDate(d)}</td><td>${dn}</td><td class="absd" colspan="6">غائب</td><td>${dedCell(x)}</td></tr>`; return; }
+    if(!present(e)){ if(x) h+=`<tr><td>${fmtDate(d)}</td><td>${dn}</td><td class="nrec" colspan="6">ما مسجّل</td><td>${dedCell(x)}</td></tr>`; return; } // الأيام اللي ما انسجلت وبدون خصم ما تنكتب
     const c=calc(e);
     h+=`<tr><td>${fmtDate(d)}</td><td>${dn}</td><td>${fmtT(e.in)}</td><td>${fmtT(e.out)}</td><td>${(c.err||c.day)?"":fmtH(c.total)}</td><td>${repRes(c)}</td><td>${otCell(c)}</td><td>${esc(bName(e.b))}</td><td>${dedCell(x)}</td></tr>`;
   });
-  if(!rows.some(y=>present(y.e)||y.x)) h+=`<tr><td colspan="9" class="abs">لا يوجد دوام بهذه الفترة</td></tr>`;
+  if(!rows.some(y=>present(y.e)||absent(y.e)||y.x)) h+=`<tr><td colspan="9" class="abs">لا يوجد دوام بهذه الفترة</td></tr>`;
   const S=sumEntries(rows.map(x=>x.e));
-  h+=`<tr class="tot"><td colspan="9">أيام الحضور ${S.pres} · أيام كاملة ${S.days} · عدد الساعات ${fmtH(S.hrs)} · أوفر تايم ${fmtH(S.ot)} · مجموع الخصم ${fmtDL(dedSum(rows))}</td></tr></table>`;
+  h+=`<tr class="tot"><td colspan="9">أيام الحضور ${S.pres} · أيام الغياب ${absCount(rows)} · أيام كاملة ${S.days} · عدد الساعات ${fmtH(S.hrs)} · أوفر تايم ${fmtH(S.ot)} · مجموع الخصم ${fmtDL(dedSum(rows))}</td></tr></table>`;
   h+=`<table style="margin-top:8px"><tr><th>البناية</th><th>أيام الحضور</th><th>أيام كاملة</th><th>عدد الساعات</th><th>أوفر تايم</th></tr>`;
   buildings.forEach(b=>{ const s2=sumEntries(rows.map(x=>x.e).filter(e=>present(e)&&e.b===b.id));
     h+=`<tr><td>${esc(b.name)}</td><td>${s2.pres}</td><td>${s2.days}</td><td>${fmtH(s2.hrs)}</td><td>${fmtH(s2.ot)}</td></tr>`; });
